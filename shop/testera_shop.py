@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 8765
+PHONE_PORT = 8766  # reachable from the plugged phone only, and only for its test page
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(os.getenv("LOCALAPPDATA") or os.path.expanduser("~"), "Testera")
 ARCHIVE = os.path.join(os.path.expanduser("~"), "Documents", "Testera")  # the shop keeps a copy of each certificate
@@ -311,10 +312,43 @@ def read_android(serial):
         "model": name or f"{brand.capitalize()} {code}".strip(), "code": code,
         "gb": size_gb(data * 1.02) if data else None, "ram": ram, "imei": imei, "imei2": None,
         "serial": g("ro.serialno", "ro.boot.serialno"), "battery": health, "cycles": cycles, "panics": None, "color": color, "color_key": color_key,
-        "locked": int(acc.group(1)) > 0 if acc else None, "tampered": tampered, "battery_unsure": unsure, "diag": diag,
+        "locked": int(acc.group(1)) > 0 if acc else None, "tampered": tampered, "battery_unsure": unsure, "extra": more_android(sh, props, bat), "diag": diag,
         "sensors": [n for n, k in (("التسارع", "accelerometer"), ("الدوران", "gyroscope"), ("القرب", "proximity"), ("الإضاءة", "light"))
                     if k not in sens] if sens else None,
     }
+
+
+def open_on_phone():
+    """Open the touch/camera/sound tests on the plugged phone itself; the page travels over the cable."""
+    serial = SEEN.get("android")
+    if not serial:
+        return put(phone_test="no_phone")
+    try:
+        adb("-s", serial, "reverse", f"tcp:{PHONE_PORT}", f"tcp:{PHONE_PORT}")
+        adb("-s", serial, "shell", "input keyevent KEYCODE_WAKEUP")
+        out = adb("-s", serial, "shell", f"am start -a android.intent.action.VIEW -d http://127.0.0.1:{PHONE_PORT}/ 2>&1")
+        put(phone_test="failed" if "Error" in out else "opened", tests={})
+    except Exception as e:
+        put(phone_test="failed", error=f"phone: {type(e).__name__}")
+
+
+def more_android(sh, props, bat):
+    rows = []
+    def add(name, value):
+        if value:
+            rows.append([name, str(value)])
+    size = re.findall(r"(\d+x\d+)", sh("wm size"))
+    cams = re.search(r"Number of camera devices:\s*(\d+)", sh("dumpsys media.camera | head -40"))
+    feats = sh("pm list features")
+    temp = re.search(r"temperature:\s*(\d+)", bat)
+    add("دقة الشاشة", size[-1] if size else None)
+    add("عدد الكاميرات المكتشفة", cams.group(1) if cams else None)
+    if feats:
+        add("قارئ البصمة", "موجود" if "hardware.fingerprint" in feats else "غير موجود")
+        add("NFC", "موجود" if re.search(r"hardware\.nfc\b", feats) else "غير موجود")
+    add("حرارة البطارية", f"{int(temp.group(1)) / 10:g}°" if temp else None)
+    add("آخر تحديث أمان", props.get("ro.build.version.security_patch"))
+    return rows
 
 
 def poll_android():
@@ -337,7 +371,7 @@ def poll_android():
     put(status="reading", device=None, note="android")
     dev = read_android(serial)
     SEEN["android"] = serial
-    put(status="done", device=dev, note="")
+    put(status="done", device=dev, note="", tests={}, phone_test=None)
     return True
 
 
@@ -593,6 +627,10 @@ class Page(BaseHTTPRequestHandler):
             put(status="waiting", device=None, note="")
             WAKE.set()
             return self.reply(b"{}", "application/json")
+        if self.path == "/phone-test":
+            put(phone_test="opening")
+            threading.Thread(target=open_on_phone, daemon=True).start()
+            return self.reply(b"{}", "application/json")
         if self.path == "/update":
             if STATE.get("update") not in ("checking", "downloading", "restarting"):
                 put(update="checking")
@@ -609,6 +647,28 @@ class Page(BaseHTTPRequestHandler):
                 f.write(body)
             return self.reply(b"{}", "application/json")
         self.reply(b"", "text/plain", 404)
+
+
+class PhoneSide(Page):
+    """A separate door for the phone: it can load its test page and hand back results, nothing else."""
+    TESTS = {"touch", "multi", "colors", "rear", "front", "speaker", "mic", "vibrate", "bio", "buttons", "calls", "parts", "body"}
+
+    def do_GET(self):
+        if self.headers.get("Host") != f"127.0.0.1:{PHONE_PORT}" or self.path != "/":
+            return self.reply(b"", "text/plain", 404)
+        with open(os.path.join(HERE, "phone.html"), "rb") as f:
+            self.reply(f.read(), "text/html; charset=utf-8")
+
+    def do_POST(self):
+        size = int(self.headers.get("Content-Length") or 0)
+        if self.path != "/result" or self.headers.get("Origin") != f"http://127.0.0.1:{PHONE_PORT}" or not 0 < size < 8000:
+            return self.reply(b"", "text/plain", 403)
+        try:
+            got = json.loads(self.rfile.read(size))
+            put(tests={k: v["s"] for k, v in got.items() if k in self.TESTS and v.get("s") in ("pass", "fail", "skip")})
+        except (ValueError, AttributeError, KeyError, TypeError):
+            return self.reply(b"", "text/plain", 400)
+        self.reply(b"{}", "application/json")
 
 
 def selftest():
@@ -646,6 +706,11 @@ def main():
         return
     try:
         os.remove(sys.executable + ".old") if getattr(sys, "frozen", False) else None
+    except OSError:
+        pass
+    try:
+        phone = ThreadingHTTPServer(("127.0.0.1", PHONE_PORT), PhoneSide)
+        threading.Thread(target=phone.serve_forever, daemon=True).start()
     except OSError:
         pass
     threading.Thread(target=worker, daemon=True).start()
