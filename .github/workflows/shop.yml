@@ -13,7 +13,25 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.13"}
       - run: pip install -r requirements.txt pyinstaller
-      - run: pyinstaller --onefile --name Testera --collect-all pymobiledevice3 --recursive-copy-metadata pymobiledevice3 --copy-metadata pyimg4 --add-data "shop.html;." --add-data "*.woff2;." testera_shop.py
+      - run: Set-Content version.txt "${{ github.run_number }}"
+      - run: pyinstaller --onefile --name Testera --collect-all pymobiledevice3 --recursive-copy-metadata pymobiledevice3 --copy-metadata pyimg4 --add-data "shop.html;." --add-data "*.woff2;." --add-data "version.txt;." testera_shop.py
       - run: ./dist/Testera.exe --selftest
       - run: gh release delete shop --yes --cleanup-tag; gh release create shop dist/Testera.exe --title "Testera shop station" --notes "Windows program for the shop computer" --prerelease; exit $LASTEXITCODE
         env: {GH_TOKEN: "${{ github.token }}"}
+      - name: Opening a second copy replaces the first, and the update button swaps the program
+        run: |
+          mkdir t; Copy-Item dist/Testera.exe t/Testera.exe
+          $s=[IO.File]::Open("$pwd/t/Testera.exe","Append"); $s.Write([byte[]](0..15),0,16); $s.Close()
+          Copy-Item t/Testera.exe "t/Testera (1).exe"
+          Start-Process "t/Testera (1).exe"; Start-Sleep 25
+          $a=(Get-NetTCPConnection -LocalPort 8765 -State Listen).OwningProcess
+          Start-Process "t/Testera.exe"; Start-Sleep 35
+          $b=(Get-NetTCPConnection -LocalPort 8765 -State Listen).OwningProcess
+          "first $a second $b"; if ($a -eq $b) { throw "old copy kept running" }
+          Invoke-RestMethod -Method Post http://127.0.0.1:8765/update -Headers @{Origin="http://127.0.0.1:8765"} -Body ""
+          Start-Sleep 75
+          (Invoke-RestMethod http://127.0.0.1:8765/state) | ConvertTo-Json -Compress
+          $x=(Get-FileHash t/Testera.exe).Hash; $y=(Get-FileHash dist/Testera.exe).Hash
+          $c=(Get-NetTCPConnection -LocalPort 8765 -State Listen).OwningProcess
+          "updated $($x -eq $y) process $c"; if ($x -ne $y -or $c -eq $b) { throw "update failed" }
+          Get-Process Testera* | Stop-Process -Force

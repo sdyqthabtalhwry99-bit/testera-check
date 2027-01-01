@@ -1,6 +1,7 @@
 """TESTERA shop station: plug a phone in by USB, the customer accepts on the phone, the device data is read.
 Runs on the shop's Windows PC only. Nothing is uploaded; the page is served to this computer alone."""
 import asyncio
+import hashlib
 import io
 import json
 import os
@@ -21,10 +22,18 @@ HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(os.getenv("LOCALAPPDATA") or os.path.expanduser("~"), "Testera")
 ARCHIVE = os.path.join(os.path.expanduser("~"), "Documents", "Testera")  # the shop keeps a copy of each certificate
 ADB_URL = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
+RELEASE_API = "https://api.github.com/repos/sdyqthabtalhwry99-bit/testera-check/releases/tags/shop"
+RELEASE_EXE = "https://github.com/sdyqthabtalhwry99-bit/testera-check/releases/download/shop/Testera.exe"
 NOWIN = {"creationflags": 0x08000000} if os.name == "nt" else {}
 
 STATE = {"status": "waiting", "device": None, "apple": True, "adb": False, "note": ""}
 LOCK = threading.Lock()
+WAKE = threading.Event()  # set by the "I plugged it in" button: look again right now
+try:
+    with open(os.path.join(HERE, "version.txt")) as _f:
+        STATE["version"] = _f.read().strip()
+except OSError:
+    STATE["version"] = ""
 SEEN = {}  # one key per platform: the phone already read on this connection
 
 
@@ -335,6 +344,29 @@ def quick_android(brand, serial):
     return dev
 
 
+def sizes_to_gb(text):
+    """Explorer prints sizes in binary units, e.g. "107 GB" for a 128 GB phone."""
+    best = 0
+    for n, u in re.findall(r"(\d+(?:[.,]\d+)?)\s*(GB|TB|جيجابايت|غيغابايت|تيرابايت)", text, re.I):
+        v = float(n.replace(",", ".")) * (1024 if u.upper() == "TB" or u == "تيرابايت" else 1)
+        best = max(best, v)
+    for num in re.findall(r"\b\d{10,13}\b", text):
+        best = max(best, int(num) / 1024 ** 3)
+    return size_gb(best * 1024 ** 3) if best > 8 else None
+
+
+def mtp_gb(model):
+    script = ("$OutputEncoding=[Console]::OutputEncoding=[Text.Encoding]::UTF8;$s=New-Object -ComObject Shell.Application;"
+              "foreach($p in $s.NameSpace(17).Items()){if($p.Name -eq $env:TESTERA_PHONE){foreach($d in $p.GetFolder.Items()){"
+              "$d.ExtendedProperty('System.Capacity');0..12|%{$p.GetFolder.GetDetailsOf($d,$_)}}}}")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
+                           timeout=12, env={**os.environ, "TESTERA_PHONE": model}, **NOWIN)
+        return sizes_to_gb(r.stdout.decode("utf-8", "replace"))
+    except Exception:
+        return None
+
+
 def beep():
     try:
         import winsound
@@ -346,6 +378,7 @@ def beep():
 def worker():
     fetch_adb()
     plugged = done_serial = None
+    sized = {}
     while True:
         busy = False
         for name in ("ios", "android"):
@@ -375,13 +408,89 @@ def worker():
                         dev = quick_android(usb[1], serial)
                         put(status="done", device=dev, note="", phone=usb[1])
                         done_serial = serial
+                        sized.pop(serial, None)
                     except Exception as e:
                         put(status="plugged", device=None, note=usb[0], phone=usb[1], error=type(e).__name__)
                 else:
                     put(status="plugged", device=None, note=usb[0], phone=usb[1])
+            elif usb and (STATE["device"] or {}).get("quick") and not STATE["device"].get("gb") and sized.get(serial, 0) < 20:
+                # the phone asks "allow access / file transfer" by itself; once accepted, Windows can see its storage
+                sized[serial] = sized.get(serial, 0) + 1
+                gb = mtp_gb(STATE["device"]["model"])
+                if gb:
+                    put(device={**STATE["device"], "gb": gb})
             elif not usb and status != "done":
                 put(status="waiting", device=None, note="")
-        time.sleep(1.5)  # a finished reading stays on screen after unplugging
+        WAKE.wait(1.5)  # a finished reading stays on screen after unplugging
+        WAKE.clear()
+
+
+# ------------------------------------------------------------------ update and single copy
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for part in iter(lambda: f.read(1 << 20), b""):
+            h.update(part)
+    return h.hexdigest()
+
+
+def update():
+    """Runs only when the Update button is pressed. The download must match the digest GitHub publishes."""
+    exe = sys.executable
+    if os.name != "nt" or not getattr(sys, "frozen", False):
+        return put(update="latest")
+    try:
+        put(update="checking")
+        req = urllib.request.Request(RELEASE_API, headers={"User-Agent": "Testera"})
+        asset = next(a for a in json.load(urllib.request.urlopen(req, timeout=30))["assets"] if a["name"] == "Testera.exe")
+        want = asset["digest"].removeprefix("sha256:")
+        if sha(exe) == want:
+            return put(update="latest")
+        put(update="downloading")
+        new, old = exe + ".new", exe + ".old"
+        with urllib.request.urlopen(RELEASE_EXE, timeout=60) as r, open(new, "wb") as f:
+            shutil.copyfileobj(r, f)
+        if sha(new) != want:
+            os.remove(new)
+            return put(update="failed")
+        if os.path.exists(old):
+            os.remove(old)
+        os.rename(exe, old)  # Windows lets a running program be renamed, not overwritten
+        try:
+            os.rename(new, exe)
+        except OSError:
+            os.rename(old, exe)
+            raise
+        put(update="restarting")
+        time.sleep(1.5)
+        subprocess.Popen([exe, "--replaced"], env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"},
+                         creationflags=0x00000010)  # its own window
+        time.sleep(1)
+        os._exit(0)
+    except Exception as e:
+        put(update="failed", error=f"update: {type(e).__name__}")
+
+
+def close_previous():
+    """Opening a newer copy must replace the one already running. Only a Testera program is ever closed."""
+    if os.name != "nt":
+        return
+    out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, **NOWIN).stdout.decode("ascii", "replace")
+    for pid in set(re.findall(rf"127\.0\.0\.1:{PORT}\s+0\.0\.0\.0:0\s+\S+\s+(\d+)", out)):
+        name = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, **NOWIN).stdout
+        if int(pid) != os.getpid() and name.lower().startswith(b'"testera'):
+            subprocess.run(["taskkill", "/F", "/PID", pid], capture_output=True, **NOWIN)
+
+
+def bind():
+    for i in range(20):
+        try:
+            return ThreadingHTTPServer(("127.0.0.1", PORT), Page)
+        except OSError:
+            if i == 0:
+                close_previous()
+            time.sleep(1)
+    return None
 
 
 # ------------------------------------------------------------------ local page
@@ -421,6 +530,12 @@ class Page(BaseHTTPRequestHandler):
         if self.path == "/again":
             SEEN.clear()
             put(status="waiting", device=None, note="")
+            WAKE.set()
+            return self.reply(b"{}", "application/json")
+        if self.path == "/update":
+            if STATE.get("update") not in ("checking", "downloading", "restarting"):
+                put(update="checking")
+                threading.Thread(target=update, daemon=True).start()
             return self.reply(b"{}", "application/json")
         m = re.fullmatch(r"/save/(TS-\d{6}-\d{6})", self.path)
         size = int(self.headers.get("Content-Length") or 0)
@@ -455,6 +570,8 @@ def selftest():
     assert "TESTERA" in html and urllib.request.urlopen(f"http://127.0.0.1:{PORT}/k.woff2").status == 200
     if os.name == "nt":
         assert "Android Debug Bridge" in adb("version")
+    assert sizes_to_gb("107 GB free of 110 GB") == 128 and sizes_to_gb("") is None
+    print("mtp:", mtp_gb("none"))
     print("SELFTEST OK adb=", adb_path(), "apple=", STATE["apple"])
 
 
@@ -462,14 +579,18 @@ def main():
     if "--selftest" in sys.argv:
         return selftest()
     url = f"http://127.0.0.1:{PORT}/"
-    try:
-        srv = ThreadingHTTPServer(("127.0.0.1", PORT), Page)
-    except OSError:  # already running: just show the page
+    srv = bind()
+    if not srv:  # something else holds the port
         webbrowser.open(url)
         return
+    try:
+        os.remove(sys.executable + ".old") if getattr(sys, "frozen", False) else None
+    except OSError:
+        pass
     threading.Thread(target=worker, daemon=True).start()
     print("TESTERA is running. Keep this window open.\n" + url)
-    webbrowser.open(url)
+    if "--replaced" not in sys.argv:  # after an update the open page refreshes itself
+        webbrowser.open(url)
     srv.serve_forever()
 
 
