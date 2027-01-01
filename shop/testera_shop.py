@@ -51,6 +51,21 @@ def iphone_name(product):
     return product
 
 
+def iphone_color(product, code):
+    """(name or None, key). Only black and white are consistent across models; the page learns the rest by key."""
+    code = str(code or "").strip()
+    return {"1": "أسود", "2": "أبيض"}.get(code), f"{product}/{code}" if code else None
+
+
+def samsung_color(model, product_code):
+    """SM-S928BZKDMEA: the letters after the model name carry the colour."""
+    if not product_code or not product_code.startswith(model) or len(product_code) < len(model) + 2:
+        return None, None
+    c = product_code[len(model):len(model) + 2]
+    name = {"K": "أسود", "W": "أبيض", "B": "أزرق", "G": "أخضر", "V": "بنفسجي", "R": "أحمر"}.get(c[1]) if c[0] == "Z" else None
+    return name, f"{model}/{c}"
+
+
 def iphone_battery(raw):
     """Estimate from the battery controller. iOS Settings shows its own smoothed number, which can differ."""
     bd = raw.get("BatteryData") or {}
@@ -95,12 +110,13 @@ async def read_iphone(serial):
             pass
         total = await val("com.apple.disk_usage", "TotalDiskCapacity")
         findmy = await val("com.apple.fmip", "IsAssociated")
+        color, color_key = iphone_color(v.get("ProductType"), v.get("DeviceEnclosureColor") or v.get("DeviceColor"))
         return {
             "os": "ios", "system": "iOS " + str(v.get("ProductVersion", "")), "brand": "Apple",
             "model": iphone_name(v.get("ProductType")), "code": (v.get("ModelNumber") or "") + (v.get("RegionInfo") or ""),
             "gb": size_gb(total, 64) if isinstance(total, int) and total else None, "ram": None,
             "imei": v.get("InternationalMobileEquipmentIdentity"), "imei2": v.get("InternationalMobileEquipmentIdentity2"),
-            "serial": v.get("SerialNumber"), "battery": health, "cycles": cycles, "panics": panics,
+            "serial": v.get("SerialNumber"), "battery": health, "cycles": cycles, "panics": panics, "color": color, "color_key": color_key,
             "locked": findmy if isinstance(findmy, bool) else None, "tampered": None, "sensors": None,
         }
     finally:
@@ -218,11 +234,12 @@ def read_android(serial):
     brand = g("ro.product.brand", "ro.product.manufacturer") or ""
     code = g("ro.product.model") or ""
     name = g("ro.product.marketname", "ro.product.vendor.marketname", "ro.config.marketing_name", "ro.vendor.oplus.market.name")
+    color, color_key = samsung_color(code, g("ril.product_code", "vendor.ril.product_code"))
     return {
         "os": "android", "system": "Android " + (g("ro.build.version.release") or ""), "brand": brand.capitalize(),
         "model": name or f"{brand.capitalize()} {code}".strip(), "code": code,
         "gb": size_gb(data * 1.02) if data else None, "ram": ram, "imei": None, "imei2": None,
-        "serial": g("ro.serialno", "ro.boot.serialno"), "battery": health, "cycles": cycles, "panics": None,
+        "serial": g("ro.serialno", "ro.boot.serialno"), "battery": health, "cycles": cycles, "panics": None, "color": color, "color_key": color_key,
         "locked": int(acc.group(1)) > 0 if acc else None, "tampered": tampered,
         "sensors": [n for n, k in (("التسارع", "accelerometer"), ("الدوران", "gyroscope"), ("القرب", "proximity"), ("الإضاءة", "light"))
                     if k not in sens] if sens else None,
@@ -253,8 +270,51 @@ def poll_android():
     return True
 
 
+# ------------------------------------------------------------------ cable detection (before any permission)
+VENDORS = {"2717": "شاومي", "18D1": "أندرويد", "12D1": "هواوي", "22D9": "أوبو", "2A70": "ون بلس", "2D95": "فيفو",
+           "339B": "هونر", "22B8": "موتورولا", "0E8D": "أندرويد", "0FCE": "سوني", "2A45": "ميزو", "1EBF": "أندرويد"}
+
+
+def match_phone(ids):
+    """Windows device ids look like USB\\VID_04E8&PID_6860\\SERIAL. Returns (platform, brand, serial)."""
+    for i in ids:
+        m = re.match(r"USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})\\(.+)", i, re.I)
+        if not m:
+            continue  # parts of a composite device carry &MI_ and are skipped here
+        vid, pid, serial = m.group(1).upper(), m.group(2).upper(), m.group(3)
+        if vid == "05AC" and pid.startswith("12"):
+            return "ios", "آيفون", serial
+        if vid == "04E8" and pid.startswith("68"):
+            return "android", "سامسونج", serial
+        if vid in VENDORS:
+            return "android", VENDORS[vid], serial
+    return None
+
+
+def usb_phone():
+    if os.name != "nt":
+        return None
+    import ctypes
+    cm, flags, size = ctypes.windll.cfgmgr32, 0x101, ctypes.c_ulong()  # present devices, USB only
+    if cm.CM_Get_Device_ID_List_SizeW(ctypes.byref(size), "USB", flags) or not size.value:
+        return None
+    buf = ctypes.create_unicode_buffer(size.value)
+    if cm.CM_Get_Device_ID_ListW("USB", buf, size, flags):
+        return None
+    return match_phone(buf[:].split("\0"))
+
+
+def beep():
+    try:
+        import winsound
+        winsound.MessageBeep()
+    except Exception:
+        pass
+
+
 def worker():
     fetch_adb()
+    plugged = done_serial = None
     while True:
         busy = False
         for name in ("ios", "android"):
@@ -264,8 +324,24 @@ def worker():
                 found = False
                 put(error=f"{name}: {type(e).__name__}")
             busy = busy or found
-        if not busy and STATE["status"] in ("trust", "reading", "denied"):
-            put(status="waiting", device=None, note="")
+        try:
+            usb = usb_phone()
+        except Exception as e:
+            usb = None
+            put(error=f"usb: {type(e).__name__}")
+        serial = usb[2] if usb else None
+        if serial and serial != plugged:
+            beep()
+        plugged = serial
+        status = STATE["status"]
+        if status == "done" and busy and done_serial != (serial or "-"):
+            done_serial = serial or "-"
+            beep()
+        elif not busy:
+            if usb and not (status == "done" and serial == done_serial):
+                put(status="plugged", device=None, note=usb[0], phone=usb[1])
+            elif not usb and status != "done":
+                put(status="waiting", device=None, note="")
         time.sleep(1.5)  # a finished reading stays on screen after unplugging
 
 
@@ -316,6 +392,10 @@ def selftest():
     import pymobiledevice3.services.diagnostics  # noqa: F401
     asyncio.run(poll_iphone())
     fetch_adb()
+    print("usb scan:", usb_phone())
+    assert samsung_color("SM-S928B", "SM-S928BZKDMEA") == ("أسود", "SM-S928B/ZK")
+    assert match_phone(["USB\\ROOT_HUB30\\4&1", "USB\\VID_04E8&PID_6860&MI_00\\7&2", "USB\\VID_04E8&PID_6860\\R5X"])[2] == "R5X"
+    assert match_phone(["USB\\VID_05AC&PID_12A8\\0000"])[0] == "ios" and match_phone(["USB\\VID_046D&PID_C52B\\1"]) is None
     assert iphone_name("iPhone16,1") == "iPhone 15 Pro", iphone_name("iPhone16,1")
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Page)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
