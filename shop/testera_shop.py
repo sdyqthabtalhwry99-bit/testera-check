@@ -315,7 +315,7 @@ def read_android(serial):
         "model": name or f"{brand.capitalize()} {code}".strip(), "code": code,
         "gb": size_gb(data * 1.02) if data else None, "ram": ram, "imei": imei, "imei2": None,
         "serial": g("ro.serialno", "ro.boot.serialno"), "battery": health, "cycles": cycles, "panics": None, "color": color, "color_key": color_key,
-        "locked": int(acc.group(1)) > 0 if acc else None, "tampered": tampered, "battery_unsure": unsure, "extra": more_android(sh, props, bat), "diag": diag,
+        "locked": int(acc.group(1)) > 0 if acc else None, "tampered": tampered, "battery_unsure": unsure, "charging": bool(re.search(r"^\s*status:\s*[25]\b", bat, re.M)), "extra": more_android(sh, props, bat), "diag": diag,
         "sensors": [n for n, k in (("التسارع", "accelerometer"), ("الدوران", "gyroscope"), ("القرب", "proximity"), ("الإضاءة", "light"))
                     if k not in sens] if sens else None,
     }
@@ -336,6 +336,85 @@ def open_on_phone():
         put(phone_test="failed" if "Error" in out or "unable" in out.lower() else "opened", tests={}, phone_seen=[0, 0])
     except Exception as e:
         put(phone_test="failed", error=f"phone: {type(e).__name__}")
+
+
+class Watch:
+    """While the quick check runs, the PC watches for proof: real key presses, a real fingerprint unlock, a real call.
+    Only three keys and the call state are looked at; numbers, names and other input are never read."""
+    KEYS = {"KEY_VOLUMEUP": "up", "KEY_VOLUMEDOWN": "down", "KEY_POWER": "power"}
+
+    def __init__(self, serial):
+        self.serial, self.stop, self.until = serial, False, time.time() + 420
+        self.seen = {"up": False, "down": False, "power": False, "finger": None, "call": 0, "sim": None}
+        self.proc = None
+        threading.Thread(target=self.keys, daemon=True).start()
+        threading.Thread(target=self.poll, daemon=True).start()
+
+    def line(self, text):
+        m = re.search(r"(KEY_VOLUMEUP|KEY_VOLUMEDOWN|KEY_POWER)\s+DOWN", text)
+        if m:
+            self.seen[self.KEYS[m.group(1)]] = True
+
+    def keys(self):
+        try:
+            self.proc = subprocess.Popen([adb_path(), "-s", self.serial, "shell", "-tt", "getevent -lq"], stdin=subprocess.PIPE,
+                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **NOWIN)
+            for raw in self.proc.stdout:
+                self.line(raw.decode("ascii", "replace"))
+                if self.stop:
+                    break
+        except Exception as e:
+            put(error=f"keys: {type(e).__name__}")
+
+    @staticmethod
+    def accepts(dump):
+        n = [int(x) for x in re.findall(r'"accept"\s*:\s*(\d+)', dump)]
+        return sum(n) if n else None
+
+    def poll(self):
+        sh = lambda c: adb("-s", self.serial, "shell", c)
+        base = began = None
+        try:
+            sim = sh("getprop gsm.sim.state")
+            self.seen["sim"] = bool(re.search(r"LOADED|READY", sim)) if sim.strip() else None
+            base = self.accepts(sh("dumpsys fingerprint"))
+            self.seen["finger"] = None if base is None else False
+            while not self.stop and time.time() < self.until:
+                if "mCallState=2" in sh("dumpsys telephony.registry | grep -o 'mCallState=[0-9]'"):
+                    began = began or time.time()
+                    self.seen["call"] = max(self.seen["call"], round(time.time() - began, 1))
+                else:
+                    began = None
+                if base is not None and (self.accepts(sh("dumpsys fingerprint")) or 0) > base:
+                    self.seen["finger"] = True
+                time.sleep(.7)
+        except Exception as e:
+            put(error=f"watch: {type(e).__name__}")
+        self.end()
+
+    def end(self):
+        self.stop = True
+        if self.proc:
+            self.proc.kill()
+
+
+WATCH = None
+
+
+def start_watch():
+    global WATCH
+    if WATCH:
+        WATCH.end()
+    serial = SEEN.get("android")
+    WATCH = Watch(serial) if serial else None
+
+
+CONFIG = os.path.join(DATA, "config.json")
+try:
+    with open(CONFIG, encoding="utf-8") as _f:
+        STATE["call_no"] = json.load(_f).get("call_no", "")
+except (OSError, ValueError):
+    STATE["call_no"] = ""
 
 
 def more_android(sh, props, bat):
@@ -379,7 +458,7 @@ def poll_android():
     put(status="reading", device=None, note="android")
     dev = read_android(serial)
     SEEN["android"] = serial
-    put(status="done", device=dev, note="", tests={}, phone_test=None)
+    put(status="done", device=dev, note="", tests={}, proof=[], phone_test=None)
     return True
 
 
@@ -640,6 +719,13 @@ class Page(BaseHTTPRequestHandler):
             put(status="waiting", device=None, note="")
             WAKE.set()
             return self.reply(b"{}", "application/json")
+        m = re.fullmatch(r"/call-no/(\+?\d{3,15})?", self.path)
+        if m:
+            put(call_no=m.group(1) or "")
+            os.makedirs(DATA, exist_ok=True)
+            with open(CONFIG, "w", encoding="utf-8") as f:
+                json.dump({"call_no": STATE["call_no"]}, f)
+            return self.reply(b"{}", "application/json")
         if self.path == "/phone-test":
             put(phone_test="opening")
             threading.Thread(target=open_on_phone, daemon=True).start()
@@ -671,20 +757,33 @@ class PhoneSide(Page):
         n[i] += 1
         put(phone_seen=n)
 
+    def mine(self):
+        return secrets.compare_digest(self.headers.get("X-Testera") or "", TOKEN)
+
     def do_GET(self):
-        if self.headers.get("Host") != f"127.0.0.1:{PHONE_PORT}" or self.path != "/":
+        if self.headers.get("Host") != f"127.0.0.1:{PHONE_PORT}":
+            return self.reply(b"", "text/plain", 404)
+        if self.path == "/watch" and self.mine():
+            return self.reply(json.dumps(WATCH.seen if WATCH else {}).encode(), "application/json")
+        if self.path != "/":
             return self.reply(b"", "text/plain", 404)
         self.seen(0)
         with open(os.path.join(HERE, "phone.html"), "rb") as f:
-            self.reply(f.read().replace(b"__TOKEN__", TOKEN.encode()), "text/html; charset=utf-8")
+            self.reply(f.read().replace(b"__TOKEN__", TOKEN.encode()).replace(b"__CALLNO__", STATE["call_no"].encode()), "text/html; charset=utf-8")
 
     def do_POST(self):
         size = int(self.headers.get("Content-Length") or 0)
-        if self.path != "/result" or not secrets.compare_digest(self.headers.get("X-Testera") or "", TOKEN) or not 0 < size < 8000:
+        if not self.mine() or not 0 < size < 8000:
             return self.reply(b"", "text/plain", 403)
+        body = self.rfile.read(size)
+        if self.path == "/watch":
+            start_watch()
+            return self.reply(b"{}", "application/json")
+        if self.path != "/result":
+            return self.reply(b"", "text/plain", 404)
         try:
-            got = json.loads(self.rfile.read(size))
-            put(tests={k: v["s"] for k, v in got.items() if k in self.TESTS and v.get("s") in ("pass", "fail", "skip")})
+            got = {k: v for k, v in json.loads(body).items() if k in self.TESTS and v.get("s") in ("pass", "fail", "skip")}
+            put(tests={k: v["s"] for k, v in got.items()}, proof=[k for k, v in got.items() if v.get("p") is True])
         except (ValueError, AttributeError, KeyError, TypeError):
             return self.reply(b"", "text/plain", 400)
         self.seen(1)

@@ -11,9 +11,9 @@ li{margin:6px 0}#full{position:fixed;inset:0;z-index:5;display:none;touch-action
 video{position:fixed;width:2px;height:2px;opacity:.01;pointer-events:none}
 </style></head><body><main id="m"></main><div id="full"></div><button id="no">فيه مكان ما يستجيب</button>
 <script>
-const $=s=>document.querySelector(s),m=$('#m'),full=$('#full'),R={},wait=t=>new Promise(r=>setTimeout(r,t));
+const $=s=>document.querySelector(s),m=$('#m'),full=$('#full'),R={},P={},HD={'content-type':'application/json','X-Testera':'__TOKEN__'},CALL='__CALLNO__'.replace(/^__.*/,''),wait=t=>new Promise(r=>setTimeout(r,t));
 const PC=location.port==='8766',NAME={touch:'اللمس',colors:'الشاشة والألوان',rear:'الكاميرا الخلفية',front:'الكاميرا الأمامية',speaker:'السماعة',mic:'المايك',vibrate:'الاهتزاز',bio:'البصمة أو الوجه',buttons:'الأزرار',calls:'الشبكة والمكالمات',parts:'قطع مغيّرة',body:'كسر أو خدش قوي'};
-const send=async()=>{if(!PC)return false;for(let i=0;i<4;i++){try{const r=await fetch('/result',{method:'POST',headers:{'content-type':'application/json','X-Testera':'__TOKEN__'},body:JSON.stringify(Object.fromEntries(Object.entries(R).map(([k,s])=>[k,{s}])))});if(r.ok)return true}catch(e){}if(i<3)await wait(900)}return false};
+const send=async()=>{if(!PC)return false;for(let i=0;i<4;i++){try{const r=await fetch('/result',{method:'POST',headers:HD,body:JSON.stringify(Object.fromEntries(Object.entries(R).map(([k,s])=>[k,{s,p:!!P[k]}])))});if(r.ok)return true}catch(e){}if(i<3)await wait(900)}return false};
 const ask=(t,p,b)=>new Promise(r=>{m.innerHTML=`<h1>${t}</h1><p>${p}</p>`;b.forEach(x=>{const e=document.createElement('button');e.textContent=x[0];e.className=x[2]||'';e.onclick=()=>r(x[1]);m.append(e)})});
 const note=(t,p='')=>{m.innerHTML=`<h1>${t}</h1><p>${p}</p>`};
 // the camera works when it delivers a picture with real detail, not a flat or black frame
@@ -35,19 +35,37 @@ function touch(){return new Promise(res=>{const c=6,r=11;full.style.cssText=`dis
  no.onclick=()=>end('fail');const t=setInterval(()=>{if(Date.now()-last>4000)no.style.display='block'},400)})}
 async function run(){const ac=new(window.AudioContext||webkitAudioContext)();ac.resume();
  note('الجوال يفحص نفسه…','لا تغطِ الكاميرا، وارفع الصوت.');
- R.rear=await cam('environment');R.front=await cam('user');const s=await loop(ac);R.speaker=R.mic=s;const v=await shake();if(v)R.vibrate=v;ac.close();
+ R.rear=await cam('environment');R.front=await cam('user');const s=await loop(ac);R.speaker=R.mic=s;P.rear=R.rear==='pass';P.front=R.front==='pass';P.speaker=P.mic=s==='pass';const v=await shake();if(v)R.vibrate=v;ac.close();
  // never call a part faulty from the automatic check alone
  for(const k of['rear','front'])if(R[k]==='flat')R[k]=await ask(NAME[k]+' ما وضحت','ممكن كانت مغطاة أو الجوال على الطاولة. ارفع الجوال وجرّب.',[['أعد المحاولة','again'],['ما تشتغل','fail','s']]);
  for(const[k,f]of[['rear','environment'],['front','user']])if(R[k]==='again'){note('لحظة…');R[k]=await cam(f);if(R[k]==='flat')R[k]='fail'}
  if(s==='flat'){const a=await ask('سمعت صفيرًا قبل شوي؟','تأكد أن الصوت مرفوع والجوال مو صامت.',[['نعم، واضح','pass'],['لا أو مشوش','fail','s']]);R.speaker=a;R.mic='skip'}
- send();await ask('مرر إصبعك على الشاشة كلها','لين تصير خضراء، وبعدها تظهر 4 ألوان. شف إذا فيها بقع أو خطوط.',[['ابدأ',1]]);R.touch=await touch();send();
- for(const c of['#fff','#f00','#00f','#000']){full.style.cssText='display:block;background:'+c;await wait(1300)}full.style.display='none';last()}
-function last(){const keys=['colors','bio','buttons','calls','parts','body'],L={colors:'الشاشة فيها بقع أو خطوط',bio:'البصمة أو الوجه ما يشتغل',buttons:'فيه زر خربان',calls:'الشبكة أو المكالمات فيها مشكلة',parts:'فيه قطعة مغيّرة',body:'فيه كسر أو خدش قوي'};
+ send();await ask('مرر إصبعك على الشاشة كلها','لين تصير خضراء، وبعدها تظهر 4 ألوان. شف إذا فيها بقع أو خطوط.',[['ابدأ',1]]);R.touch=await touch();P.touch=R.touch==='pass';send();
+ for(const c of['#fff','#f00','#00f','#000']){full.style.cssText='display:block;background:'+c;await wait(1300)}full.style.display='none';if(PC)await keys();await call();last()}
+const esc=v=>String(v).replace(/[^\d+]/g,'');
+// each line turns green only when the computer itself sees the key, the unlock or the call
+async function watch(){try{const r=await fetch('/watch',{headers:HD});return r.ok?await r.json():{}}catch(e){return{}}}
+async function keys(){try{await fetch('/watch',{method:'POST',headers:HD,body:'{}'})}catch(e){}
+ let done='',w={};const row=(ok,t)=>`<li style="color:${ok?'#3ee6a0':'inherit'}">${ok?'✓ ':''}${t}</li>`;
+ m.innerHTML='<h1>الأزرار والبصمة</h1><ul id="l" style="font-size:21px"></ul><button class="s" id="x">فيه شيء ما يشتغل</button><button class="s" id="y">تخطَّ</button>';
+ $('#x').onclick=()=>done='fail';$('#y').onclick=()=>done='skip';
+ while(!done){w={...w,...await watch()};const f=w.finger;$('#l').innerHTML=row(w.up,'اضغط زر رفع الصوت')+row(w.down,'اضغط زر خفض الصوت')+row(w.power&&f!==false,'اقفل الشاشة بزر التشغيل وافتحها بالبصمة');
+  if(w.up&&w.down&&w.power&&f!==false)done='pass';else await wait(600)}
+ const b=w.up&&w.down&&w.power;if(b){R.buttons='pass';P.buttons=true}if(w.finger){R.bio='pass';P.bio=true}
+ if(done==='fail'){if(!b)R.buttons='fail';else if(!w.finger)R.bio='fail'}else if(done==='skip'){if(!b)R.buttons='skip';if(!w.finger)R.bio='skip'}send();await wait(500)}
+async function call(){let w=PC?await watch():{};
+ if(w.sim===false&&await ask('ما فيه شريحة في الجوال','ركّب شريحة عشان نثبت أن المكالمات تشتغل.',[['ركبتها',1],['تخطَّ',0,'s']])===0){R.calls='skip';return}
+ let out='';const n=esc(CALL);m.innerHTML=`<h1>جرّب مكالمة</h1><p>اتصل وتكلم 5 ثوانٍ على الأقل، واقفل وارجع لهذه الصفحة.</p>${n?'':'<input id="n" type="tel" inputmode="tel" placeholder="رقم تتصل عليه" dir="ltr" style="font:inherit;width:100%;padding:14px;border-radius:12px;border:0">'}<button id="c">اتصل${n?' على '+`<bdi dir="ltr">${n}</bdi>`:''}</button><p id="t" style="margin-top:16px"></p><button class="s" id="x">المكالمة ما تشتغل</button><button class="s" id="y">تخطَّ</button>`;
+ let tried=0;$('#c').onclick=()=>{const v=n||esc($('#n').value);if(v.length>2){tried=1;location.href='tel:'+v}};$('#x').onclick=()=>out='fail';$('#y').onclick=()=>out='skip';
+ if(!PC){const k=document.createElement('button');k.textContent='خلصت المكالمة';k.onclick=()=>out='ask';m.append(k)}
+ while(!out){if(PC){w=await watch();if(w.call>0)$('#t').innerHTML=`<b style="color:#3ee6a0">الكمبيوتر رصد مكالمة: ${Math.round(w.call)} ثانية</b>`;if(w.call>=5&&document.visibilityState==='visible'){const c=w.call;await wait(900);w=await watch();if(w.call===c)out='ask'}}await wait(600)}
+ if(out==='ask'){R.calls=await ask('كان الصوت واضحًا عند الطرفين؟',PC?'المكالمة انرصدت فعلًا، باقي جودة الصوت.':'أنت سمعته، وهو سمعك.',[['نعم','pass'],['لا أو مقطع','fail','s']]);P.calls=PC}else R.calls=out;send()}
+function last(){const keys=['colors','bio','buttons','parts','body'].filter(k=>!(k in R)),L={colors:'الشاشة فيها بقع أو خطوط',bio:'البصمة أو الوجه ما يشتغل',buttons:'فيه زر خربان',calls:'الشبكة أو المكالمات فيها مشكلة',parts:'فيه قطعة مغيّرة',body:'فيه كسر أو خدش قوي'};
  m.innerHTML=`<h1>فيه شيء من هذي؟</h1><p>اضغط على اللي فيه مشكلة فقط.</p><div class="g">${keys.map(k=>`<button data-k="${k}" aria-pressed="false">${L[k]}</button>`).join('')}</div><button id="ok">كلها سليمة</button>`;
  const bs=m.querySelectorAll('[data-k]');bs.forEach(b=>b.onclick=()=>{b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');$('#ok').textContent=[...bs].some(x=>x.getAttribute('aria-pressed')==='true')?'الباقي سليم':'كلها سليمة'});
  $('#ok').onclick=()=>finish(bs)}
 async function finish(bs){bs.forEach(b=>R[b.dataset.k]=b.getAttribute('aria-pressed')==='true'?'fail':'pass');note('لحظة، نرسل النتيجة…');const sent=await send(),bad=Object.keys(R).filter(k=>R[k]==='fail'),sk=Object.keys(R).filter(k=>R[k]==='skip');
   m.innerHTML=`<h1>${bad.length?'خلص الفحص: فيه ملاحظات':'خلص الفحص: سليم'}</h1><p>${sent?'النتيجة وصلت للكمبيوتر.':PC?'<b style="color:#ffb84d">ما وصلت للكمبيوتر.</b> تأكد من الكيبل واضغط «أعد الإرسال».':'اعرض هذه الشاشة للموظف يسجلها في الكمبيوتر.'}</p>${bad.length?`<b>فيه خلل:</b><ul>${bad.map(k=>`<li>${NAME[k]}</li>`).join('')}</ul>`:''}${sk.length?`<b>ما انفحص:</b><ul>${sk.map(k=>`<li>${NAME[k]}</li>`).join('')}</ul>`:''}`;if(PC&&!sent){const b=document.createElement('button');b.textContent='أعد الإرسال';b.onclick=()=>finish([]);m.append(b)}}
-m.innerHTML='<h1>فحص سريع، أقل من دقيقة</h1><p>الجوال يفحص الكاميرات والصوت لوحده، ثم تمرر إصبعك على الشاشة. الصور والصوت ما تُحفظ.</p><button id="go">ابدأ الفحص</button>';
+m.innerHTML='<h1>فحص سريع، والجوال يثبت النتيجة</h1><p>يفحص الكاميرات والصوت لوحده، ثم الشاشة والأزرار والبصمة، وآخر شيء مكالمة حقيقية. الصور والصوت ما تُحفظ.</p><button id="go">ابدأ الفحص</button>';
 $('#go').onclick=run;
 </script></body></html>
