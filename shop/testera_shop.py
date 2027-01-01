@@ -217,6 +217,55 @@ def android_battery(dump, files=""):
     return (round(health) if health else None), (round(cycles) if cycles else None)
 
 
+def luhn(n):
+    t = 0
+    for i, c in enumerate(reversed(n)):
+        d = int(c) * (1 + i % 2)
+        t += d - 9 if d > 9 else d
+    return t % 10 == 0
+
+
+def parse_imei(out):
+    """`service call` prints a UTF-16 string as quoted chunks with dots between characters."""
+    text = "".join(re.findall(r"'(.*?)'", out)).replace(".", "") or out
+    return next((n for n in re.findall(r"(?<!\d)\d{15}(?!\d)", text) if luhn(n) and n != "0" * 15), None)
+
+
+def deep_battery(health_hal, sticky, stats, health, cycles):
+    """Further places Android keeps battery wear: the health service, the battery broadcast, learned capacity."""
+    def num(pat, text):
+        m = re.search(pat + r"\D{0,3}(\d+)", text, re.I)
+        return int(m.group(1)) if m else 0
+    src = None
+    if not cycles:
+        cycles = num("batteryCycleCount", health_hal) or num(r"CYCLE_COUNT", sticky) or None
+    if not health:
+        full = num("batteryFullChargeUah", health_hal)
+        design = num("batteryFullChargeDesignCapacityUah", health_hal)
+        src = "hal"
+        if not (full and design and full != design):
+            full = num("Last learned battery capacity:", stats) or num("Max learned battery capacity:", stats)
+            design = num("Estimated battery capacity:", stats)
+            src = "learned"
+        if full and design and .3 < full / design < 1.3:
+            health = min(100, round(full / design * 100))
+        else:
+            src = None
+    return health, cycles, src
+
+
+def boot_state(props, samsung):
+    """True only when the phone clearly says it is unlocked, False when it clearly says locked, else unknown."""
+    says = []
+    for key, bad, good in (("ro.boot.vbmeta.device_state", "unlocked", "locked"), ("ro.secureboot.lockstate", "unlocked", "locked"),
+                           ("ro.boot.flash.locked", "0", "1"), ("ro.boot.verifiedbootstate", "orange", "green")):
+        v = props.get(key)
+        says += [True] if v == bad else [False] if v == good else []
+    if samsung and (props.get("ro.boot.warranty_bit") == "1" or props.get("ro.warranty_bit") == "1"):
+        return True
+    return says[0] if says and len(set(says)) == 1 else None
+
+
 def read_android(serial):
     def sh(cmd):
         try:
@@ -227,15 +276,25 @@ def read_android(serial):
     g = lambda *k: next((props[x] for x in k if props.get(x)), None)
     files = sh("for f in full:charge_full design:charge_full_design cycle:cycle_count; do "
                "echo ${f%%:*}=$(cat /sys/class/power_supply/battery/${f#*:} 2>/dev/null); done")
-    health, cycles = android_battery(sh("dumpsys battery"), files)
+    bat = sh("dumpsys battery")
+    health, cycles = android_battery(bat, files)
+    hal = sh("dumpsys android.hardware.health.IHealth/default 2>&1 | head -c 4000")
+    sticky = sh("dumpsys activity broadcasts | grep -o -i 'CYCLE_COUNT=[0-9]*' | head -1")
+    stats = sh("dumpsys batterystats | grep -i 'battery capacity' | head -5")
+    health, cycles, src = deep_battery(hal, sticky, stats, health, cycles)
+    imei = [parse_imei(sh("service call iphonesubinfo 1 s16 com.android.shell")),
+            parse_imei(sh("cmd phone get-imei 2>&1")), parse_imei(sh("service call iphonesubinfo 1"))]
+    imei = next((n for n in imei if n), None)
     df = re.search(r"\s(\d+)\s+\d+\s+\d+\s+\d+%", sh("df -k /data"))
     data = int(df.group(1)) * 1024 if df else 0
     mem = re.search(r"MemTotal:\s+(\d+)", sh("cat /proc/meminfo"))
     acc = re.search(r"Accounts:\s*(\d+)", sh("dumpsys account"))  # only the number, never the names
-    boot, flash, knox = g("ro.boot.verifiedbootstate"), g("ro.boot.flash.locked"), g("ro.boot.warranty_bit", "ro.warranty_bit")
-    tampered = None
-    if boot or flash or knox:
-        tampered = boot in ("orange", "yellow", "red") or flash == "0" or knox == "1"
+    tampered = boot_state(props, (g("ro.product.brand") or "").lower() == "samsung")
+    # technical readings only (no names, numbers or accounts), to improve support for more models
+    diag = {"bat": bat[-700:], "files": files.strip(), "hal": re.sub(r"\s+", " ", hal)[:900], "sticky": sticky.strip(), "stats": stats.strip(), "src": src,
+            "boot": {k: props.get(k) for k in ("ro.boot.verifiedbootstate", "ro.boot.vbmeta.device_state", "ro.boot.flash.locked",
+                                              "ro.secureboot.lockstate", "ro.boot.warranty_bit", "ro.build.tags", "ro.miui.region", "ro.product.mod_device")},
+            "ps": sh("ls /sys/class/power_supply/ /sys/class/power_supply/battery/ 2>&1")[:900]}
     sens = sh("dumpsys sensorservice").lower()
     ram = None
     if mem:
@@ -248,9 +307,9 @@ def read_android(serial):
     return {
         "os": "android", "system": "Android " + (g("ro.build.version.release") or ""), "brand": brand.capitalize(),
         "model": name or f"{brand.capitalize()} {code}".strip(), "code": code,
-        "gb": size_gb(data * 1.02) if data else None, "ram": ram, "imei": None, "imei2": None,
+        "gb": size_gb(data * 1.02) if data else None, "ram": ram, "imei": imei, "imei2": None,
         "serial": g("ro.serialno", "ro.boot.serialno"), "battery": health, "cycles": cycles, "panics": None, "color": color, "color_key": color_key,
-        "locked": int(acc.group(1)) > 0 if acc else None, "tampered": tampered,
+        "locked": int(acc.group(1)) > 0 if acc else None, "tampered": tampered, "diag": diag,
         "sensors": [n for n, k in (("التسارع", "accelerometer"), ("الدوران", "gyroscope"), ("القرب", "proximity"), ("الإضاءة", "light"))
                     if k not in sens] if sens else None,
     }
