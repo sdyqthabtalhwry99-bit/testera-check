@@ -1,6 +1,7 @@
 """TESTERA shop station: plug a phone in by USB, the customer accepts on the phone, the device data is read.
 Runs on the shop's Windows PC only. Nothing is uploaded; the page is served to this computer alone."""
 import asyncio
+import csv
 import hashlib
 import io
 import json
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import webbrowser
 import zipfile
@@ -25,6 +27,9 @@ DATA = os.path.join(os.getenv("LOCALAPPDATA") or os.path.expanduser("~"), "Teste
 ARCHIVE = os.path.join(os.path.expanduser("~"), "Documents", "Testera")  # the shop keeps a copy of each certificate
 ADB_URL = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
 QUICK_URL = "https://sdyqthabtalhwry99-bit.github.io/testera-check/quick.html"
+LEDGER = "https://ugndptxvkknetqknkcal.supabase.co/rest/v1/rpc/"
+LEDGER_KEY = "sb_publishable_fJGJKiUsc8tmnV8edeznnA_AbTo86Zb"  # public key; the shop's own secret stays in its config file
+VERIFY_URL = "https://sdyqthabtalhwry99-bit.github.io/testera-check/v.html?c="
 RELEASE_API = "https://api.github.com/repos/sdyqthabtalhwry99-bit/testera-check/releases/tags/shop"
 RELEASE_EXE = "https://github.com/sdyqthabtalhwry99-bit/testera-check/releases/download/shop/Testera.exe"
 NOWIN = {"creationflags": 0x08000000} if os.name == "nt" else {}
@@ -410,11 +415,72 @@ def start_watch():
 
 
 CONFIG = os.path.join(DATA, "config.json")
+CONF = {}
 try:
     with open(CONFIG, encoding="utf-8") as _f:
-        STATE["call_no"] = json.load(_f).get("call_no", "")
+        CONF = json.load(_f)
 except (OSError, ValueError):
-    STATE["call_no"] = ""
+    pass
+STATE["call_no"] = CONF.get("call_no", "")
+STATE["shop"] = CONF.get("shop", "") if CONF.get("key") else ""
+
+
+def save_conf(**kw):
+    CONF.update(kw)
+    os.makedirs(DATA, exist_ok=True)
+    with open(CONFIG + ".new", "w", encoding="utf-8") as f:
+        json.dump(CONF, f, ensure_ascii=False)
+    os.replace(CONFIG + ".new", CONFIG)
+
+
+def ledger(fn, body):
+    """Returns (result, error). The certificate record lives online so that nobody, this shop included, can alter it."""
+    req = urllib.request.Request(LEDGER + fn, data=json.dumps(body).encode(), method="POST",
+                                 headers={"apikey": LEDGER_KEY, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            return json.loads(r.read() or b"null"), None
+    except urllib.error.HTTPError as e:
+        try:
+            return None, json.loads(e.read()).get("message", "failed")
+        except ValueError:
+            return None, "failed"
+    except OSError:
+        return None, "offline"
+
+
+def activate(code, name):
+    key = secrets.token_urlsafe(36)
+    save_conf(pending=key)  # kept first, so a lost reply cannot strand the shop's key
+    _, err = ledger("fc_shop_activate", {"p_code": code, "p_name": name, "p_key": key})
+    if err:
+        return err
+    save_conf(key=key, shop=name.strip(), pending=None)
+    put(shop=name.strip())
+    return None
+
+
+BUY_COLS = ["التاريخ", "الجهاز", "السعة", "اللون", "IMEI", "الرقم التسلسلي", "البطارية", "دورات الشحن", "الشاشة", "الهيكل", "الملحقات",
+            "سعر الشراء", "اسم البائع", "جوال البائع", "الموظف", "ملاحظات"]
+
+
+def save_buy(row):
+    """Purchases, with the seller's name, stay in a file on this computer only."""
+    os.makedirs(ARCHIVE, exist_ok=True)
+    path = os.path.join(ARCHIVE, "purchases.csv")
+    new = not os.path.exists(path)
+    def cell(v):
+        v = re.sub(r"[\r\n\t]+", " ", str(v or ""))[:220]
+        return "'" + v if v.startswith(("=", "+", "-", "@")) else v
+    cells = [cell(row.get(c)) for c in BUY_COLS]
+    for c in ("IMEI", "جوال البائع"):  # keep Excel from rounding long numbers or dropping the leading zero
+        k = BUY_COLS.index(c)
+        cells[k] = f'="{cells[k]}"' if re.fullmatch(r"\d+", cells[k]) else cells[k]
+    with open(path, "a", encoding="utf-8-sig" if new else "utf-8", newline="") as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(BUY_COLS)
+        w.writerow(cells)
 
 
 def more_android(sh, props, bat):
@@ -701,10 +767,14 @@ class Page(BaseHTTPRequestHandler):
         if self.path == "/":
             with open(os.path.join(HERE, "shop.html"), "rb") as f:
                 return self.reply(f.read(), "text/html; charset=utf-8")
-        if self.path == "/qr.svg":
+        qr = re.fullmatch(r"/qr(?:/([0-9A-F]{12}))?\.svg", self.path)
+        if self.path == "/fp.js":
+            with open(os.path.join(HERE, "fp.js"), "rb") as f:
+                return self.reply(f.read(), "text/javascript; charset=utf-8")
+        if qr:
             import segno
             buf = io.BytesIO()
-            segno.make(QUICK_URL, error="m").save(buf, kind="svg", scale=6, border=2, dark="#07231d", light="#ffffff")
+            segno.make(VERIFY_URL + qr.group(1) if qr.group(1) else QUICK_URL, error="m").save(buf, kind="svg", scale=6, border=2, dark="#07231d", light="#ffffff")
             return self.reply(buf.getvalue(), "image/svg+xml")
         if re.fullmatch(r"/[a-z0-9-]+\.woff2", self.path) and os.path.exists(os.path.join(HERE, self.path[1:])):
             with open(os.path.join(HERE, self.path[1:]), "rb") as f:
@@ -719,12 +789,35 @@ class Page(BaseHTTPRequestHandler):
             put(status="waiting", device=None, note="")
             WAKE.set()
             return self.reply(b"{}", "application/json")
+        if self.path in ("/issue", "/activate", "/buy"):
+            size = int(self.headers.get("Content-Length") or 0)
+            try:
+                body = json.loads(self.rfile.read(size)) if 0 < size < 20000 else None
+                assert isinstance(body, dict)
+            except (ValueError, AssertionError):
+                return self.reply(b"", "text/plain", 400)
+            out, err = None, None
+            if self.path == "/activate":
+                err = activate(str(body.get("code", "")), str(body.get("name", "")))
+            elif self.path == "/issue":
+                if CONF.get("key"):
+                    out, err = ledger("fc_ledger_issue", {"p_key": CONF["key"], "p_kind": body.get("kind"), "p_imei": body.get("imei"), "p": body.get("p")})
+                    if out:
+                        out["url"] = VERIFY_URL + out["code"]
+                else:
+                    err = "not_activated"
+            else:
+                try:
+                    save_buy(body)
+                except PermissionError:
+                    err = "open"  # the file is open in Excel
+                except OSError:
+                    err = "failed"
+            return self.reply(json.dumps({"ok": out if out else not err, "error": err}).encode(), "application/json")
         m = re.fullmatch(r"/call-no/(\+?\d{3,15})?", self.path)
         if m:
             put(call_no=m.group(1) or "")
-            os.makedirs(DATA, exist_ok=True)
-            with open(CONFIG, "w", encoding="utf-8") as f:
-                json.dump({"call_no": STATE["call_no"]}, f)
+            save_conf(call_no=STATE["call_no"])
             return self.reply(b"{}", "application/json")
         if self.path == "/phone-test":
             put(phone_test="opening")
@@ -735,7 +828,7 @@ class Page(BaseHTTPRequestHandler):
                 put(update="checking")
                 threading.Thread(target=update, daemon=True).start()
             return self.reply(b"{}", "application/json")
-        m = re.fullmatch(r"/save/(TS-\d{6}-\d{6})", self.path)
+        m = re.fullmatch(r"/save/(TS-\d{6}-\d{6}|[0-9A-F]{12})", self.path)
         size = int(self.headers.get("Content-Length") or 0)
         if m and 0 < size < 40_000_000:
             body = self.rfile.read(size)

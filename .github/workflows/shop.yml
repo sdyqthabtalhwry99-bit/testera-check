@@ -14,7 +14,7 @@ jobs:
         with: {python-version: "3.13"}
       - run: pip install -r requirements.txt pyinstaller
       - run: Set-Content version.txt "${{ github.run_number }}"
-      - run: pyinstaller --onefile --name Testera --collect-all pymobiledevice3 --recursive-copy-metadata pymobiledevice3 --copy-metadata pyimg4 --add-data "shop.html;." --add-data "phone.html;." --add-data "*.woff2;." --add-data "version.txt;." testera_shop.py
+      - run: pyinstaller --onefile --name Testera --collect-all pymobiledevice3 --recursive-copy-metadata pymobiledevice3 --copy-metadata pyimg4 --add-data "shop.html;." --add-data "phone.html;." --add-data "fp.js;." --add-data "*.woff2;." --add-data "version.txt;." testera_shop.py
       - run: ./dist/Testera.exe --selftest
       - name: Publish
         run: |
