@@ -292,17 +292,47 @@ def match_phone(ids):
     return None
 
 
-def usb_phone():
+def usb_ids():
     if os.name != "nt":
-        return None
+        return []
     import ctypes
     cm, flags, size = ctypes.windll.cfgmgr32, 0x101, ctypes.c_ulong()  # present devices, USB only
     if cm.CM_Get_Device_ID_List_SizeW(ctypes.byref(size), "USB", flags) or not size.value:
-        return None
+        return []
     buf = ctypes.create_unicode_buffer(size.value)
     if cm.CM_Get_Device_ID_ListW("USB", buf, size, flags):
-        return None
-    return match_phone(buf[:].split("\0"))
+        return []
+    return [i for i in buf[:].split("\0") if i]
+
+
+def usb_phone():
+    return match_phone(usb_ids())
+
+
+def pick_name(names):
+    """The phone announces its own market name to Windows; skip Windows' generic driver labels."""
+    generic = re.compile(r"\b(adb|mtp|usb|composite|modem|com\d*|serial|rndis|interface|device)\b|^@", re.I)
+    return next((n.strip() for n in names if n and not generic.search(n)), None)
+
+
+def quick_android(brand, serial):
+    """What Windows itself learns from the cable, with no permission on the phone: its name and serial."""
+    import winreg
+    names, ids = [], usb_ids()
+    vid = next((i[4:12] for i in ids if i.endswith("\\" + serial)), "VID_")
+    for i in ids:
+        if vid in i:
+            for field in ("FriendlyName", "DeviceDesc"):
+                try:
+                    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Enum\\" + i) as k:
+                        names.append(winreg.QueryValueEx(k, field)[0])
+                except OSError:
+                    pass
+    dev = dict.fromkeys(("code", "gb", "ram", "imei", "imei2", "battery", "cycles", "panics", "color", "color_key",
+                         "locked", "tampered", "sensors", "system"))
+    dev.update(os="android", brand=brand, model=pick_name(names) or "جوال " + brand, quick=True,
+               serial=None if "&" in serial else serial)
+    return dev
 
 
 def beep():
@@ -340,7 +370,15 @@ def worker():
             beep()
         elif not busy:
             if usb and not (status == "done" and serial == done_serial):
-                put(status="plugged", device=None, note=usb[0], phone=usb[1])
+                if usb[0] == "android":
+                    try:
+                        dev = quick_android(usb[1], serial)
+                        put(status="done", device=dev, note="", phone=usb[1])
+                        done_serial = serial
+                    except Exception as e:
+                        put(status="plugged", device=None, note=usb[0], phone=usb[1], error=type(e).__name__)
+                else:
+                    put(status="plugged", device=None, note=usb[0], phone=usb[1])
             elif not usb and status != "done":
                 put(status="waiting", device=None, note="")
         time.sleep(1.5)  # a finished reading stays on screen after unplugging
@@ -403,7 +441,10 @@ def selftest():
     import pymobiledevice3.services.diagnostics  # noqa: F401
     asyncio.run(poll_iphone())
     fetch_adb()
-    print("usb scan:", usb_phone())
+    print("usb scan:", usb_phone(), len(usb_ids()))
+    assert pick_name(["@wpdmtp.inf,%x%;MTP USB Device", "USB Composite Device", "Redmi 14C"]) == "Redmi 14C"
+    if os.name == "nt":
+        assert quick_android("شاومي", "ABC123")["serial"] == "ABC123"
     assert samsung_color("SM-S928B", "SM-S928BZKDMEA") == ("أسود", "SM-S928B/ZK")
     assert match_phone(["USB\\ROOT_HUB30\\4&1", "USB\\VID_04E8&PID_6860&MI_00\\7&2", "USB\\VID_04E8&PID_6860\\R5X"])[2] == "R5X"
     assert match_phone(["USB\\VID_05AC&PID_12A8\\0000"])[0] == "ios" and match_phone(["USB\\VID_046D&PID_C52B\\1"]) is None
