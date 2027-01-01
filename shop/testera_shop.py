@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,7 @@ NOWIN = {"creationflags": 0x08000000} if os.name == "nt" else {}
 
 STATE = {"status": "waiting", "device": None, "apple": True, "adb": False, "note": ""}
 LOCK = threading.Lock()
+TOKEN = secrets.token_urlsafe(18)  # proves a result came from the page this program served
 WAKE = threading.Event()  # set by the "I plugged it in" button: look again right now
 try:
     with open(os.path.join(HERE, "version.txt")) as _f:
@@ -327,8 +329,11 @@ def open_on_phone():
     try:
         adb("-s", serial, "reverse", f"tcp:{PHONE_PORT}", f"tcp:{PHONE_PORT}")
         adb("-s", serial, "shell", "input keyevent KEYCODE_WAKEUP")
-        out = adb("-s", serial, "shell", f"am start -a android.intent.action.VIEW -d http://127.0.0.1:{PHONE_PORT}/ 2>&1")
-        put(phone_test="failed" if "Error" in out else "opened", tests={})
+        go = f"am start -a android.intent.action.VIEW -d http://127.0.0.1:{PHONE_PORT}/"
+        out = adb("-s", serial, "shell", go + " -p com.android.chrome 2>&1")
+        if "Error" in out or "unable" in out.lower():
+            out = adb("-s", serial, "shell", go + " 2>&1")
+        put(phone_test="failed" if "Error" in out or "unable" in out.lower() else "opened", tests={}, phone_seen=[0, 0])
     except Exception as e:
         put(phone_test="failed", error=f"phone: {type(e).__name__}")
 
@@ -368,6 +373,8 @@ def poll_android():
         put(status="trust", device=None, note="android")
         return True
     if SEEN.get("android") == serial:
+        if STATE.get("phone_test") == "opened":  # the link over the cable is lost whenever USB hiccups: keep it alive
+            adb("-s", serial, "reverse", f"tcp:{PHONE_PORT}", f"tcp:{PHONE_PORT}")
         return True
     put(status="reading", device=None, note="android")
     dev = read_android(serial)
@@ -659,21 +666,28 @@ class PhoneSide(Page):
     """A separate door for the phone: it can load its test page and hand back results, nothing else."""
     TESTS = {"touch", "multi", "colors", "rear", "front", "speaker", "mic", "vibrate", "bio", "buttons", "calls", "parts", "body"}
 
+    def seen(self, i):  # [page opened, results received], for troubleshooting
+        n = list(STATE.get("phone_seen") or [0, 0])
+        n[i] += 1
+        put(phone_seen=n)
+
     def do_GET(self):
         if self.headers.get("Host") != f"127.0.0.1:{PHONE_PORT}" or self.path != "/":
             return self.reply(b"", "text/plain", 404)
+        self.seen(0)
         with open(os.path.join(HERE, "phone.html"), "rb") as f:
-            self.reply(f.read(), "text/html; charset=utf-8")
+            self.reply(f.read().replace(b"__TOKEN__", TOKEN.encode()), "text/html; charset=utf-8")
 
     def do_POST(self):
         size = int(self.headers.get("Content-Length") or 0)
-        if self.path != "/result" or self.headers.get("Origin") != f"http://127.0.0.1:{PHONE_PORT}" or not 0 < size < 8000:
+        if self.path != "/result" or not secrets.compare_digest(self.headers.get("X-Testera") or "", TOKEN) or not 0 < size < 8000:
             return self.reply(b"", "text/plain", 403)
         try:
             got = json.loads(self.rfile.read(size))
             put(tests={k: v["s"] for k, v in got.items() if k in self.TESTS and v.get("s") in ("pass", "fail", "skip")})
         except (ValueError, AttributeError, KeyError, TypeError):
             return self.reply(b"", "text/plain", 400)
+        self.seen(1)
         self.reply(b"{}", "application/json")
 
 

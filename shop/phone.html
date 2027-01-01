@@ -13,7 +13,7 @@ video{position:fixed;width:2px;height:2px;opacity:.01;pointer-events:none}
 <script>
 const $=s=>document.querySelector(s),m=$('#m'),full=$('#full'),R={},wait=t=>new Promise(r=>setTimeout(r,t));
 const PC=location.port==='8766',NAME={touch:'اللمس',colors:'الشاشة والألوان',rear:'الكاميرا الخلفية',front:'الكاميرا الأمامية',speaker:'السماعة',mic:'المايك',vibrate:'الاهتزاز',bio:'البصمة أو الوجه',buttons:'الأزرار',calls:'الشبكة والمكالمات',parts:'قطع مغيّرة',body:'كسر أو خدش قوي'};
-const send=()=>PC&&fetch('/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.fromEntries(Object.entries(R).map(([k,s])=>[k,{s}])))}).catch(()=>{});
+const send=async()=>{if(!PC)return false;for(let i=0;i<4;i++){try{const r=await fetch('/result',{method:'POST',headers:{'content-type':'application/json','X-Testera':'__TOKEN__'},body:JSON.stringify(Object.fromEntries(Object.entries(R).map(([k,s])=>[k,{s}])))});if(r.ok)return true}catch(e){}if(i<3)await wait(900)}return false};
 const ask=(t,p,b)=>new Promise(r=>{m.innerHTML=`<h1>${t}</h1><p>${p}</p>`;b.forEach(x=>{const e=document.createElement('button');e.textContent=x[0];e.className=x[2]||'';e.onclick=()=>r(x[1]);m.append(e)})});
 const note=(t,p='')=>{m.innerHTML=`<h1>${t}</h1><p>${p}</p>`};
 // the camera works when it delivers a picture with real detail, not a flat or black frame
@@ -45,8 +45,9 @@ async function run(){const ac=new(window.AudioContext||webkitAudioContext)();ac.
 function last(){const keys=['colors','bio','buttons','calls','parts','body'],L={colors:'الشاشة فيها بقع أو خطوط',bio:'البصمة أو الوجه ما يشتغل',buttons:'فيه زر خربان',calls:'الشبكة أو المكالمات فيها مشكلة',parts:'فيه قطعة مغيّرة',body:'فيه كسر أو خدش قوي'};
  m.innerHTML=`<h1>فيه شيء من هذي؟</h1><p>اضغط على اللي فيه مشكلة فقط.</p><div class="g">${keys.map(k=>`<button data-k="${k}" aria-pressed="false">${L[k]}</button>`).join('')}</div><button id="ok">كلها سليمة</button>`;
  const bs=m.querySelectorAll('[data-k]');bs.forEach(b=>b.onclick=()=>{b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');$('#ok').textContent=[...bs].some(x=>x.getAttribute('aria-pressed')==='true')?'الباقي سليم':'كلها سليمة'});
- $('#ok').onclick=()=>{bs.forEach(b=>R[b.dataset.k]=b.getAttribute('aria-pressed')==='true'?'fail':'pass');send();const bad=Object.keys(R).filter(k=>R[k]==='fail'),sk=Object.keys(R).filter(k=>R[k]==='skip');
-  m.innerHTML=`<h1>${bad.length?'خلص الفحص: فيه ملاحظات':'خلص الفحص: سليم'}</h1><p>${PC?'النتيجة وصلت للكمبيوتر.':'اعرض هذه الشاشة للموظف يسجلها في الكمبيوتر.'}</p>${bad.length?`<b>فيه خلل:</b><ul>${bad.map(k=>`<li>${NAME[k]}</li>`).join('')}</ul>`:''}${sk.length?`<b>ما انفحص:</b><ul>${sk.map(k=>`<li>${NAME[k]}</li>`).join('')}</ul>`:''}`}}
+ $('#ok').onclick=()=>finish(bs)}
+async function finish(bs){bs.forEach(b=>R[b.dataset.k]=b.getAttribute('aria-pressed')==='true'?'fail':'pass');note('لحظة، نرسل النتيجة…');const sent=await send(),bad=Object.keys(R).filter(k=>R[k]==='fail'),sk=Object.keys(R).filter(k=>R[k]==='skip');
+  m.innerHTML=`<h1>${bad.length?'خلص الفحص: فيه ملاحظات':'خلص الفحص: سليم'}</h1><p>${sent?'النتيجة وصلت للكمبيوتر.':PC?'<b style="color:#ffb84d">ما وصلت للكمبيوتر.</b> تأكد من الكيبل واضغط «أعد الإرسال».':'اعرض هذه الشاشة للموظف يسجلها في الكمبيوتر.'}</p>${bad.length?`<b>فيه خلل:</b><ul>${bad.map(k=>`<li>${NAME[k]}</li>`).join('')}</ul>`:''}${sk.length?`<b>ما انفحص:</b><ul>${sk.map(k=>`<li>${NAME[k]}</li>`).join('')}</ul>`:''}`;if(PC&&!sent){const b=document.createElement('button');b.textContent='أعد الإرسال';b.onclick=()=>finish([]);m.append(b)}}
 m.innerHTML='<h1>فحص سريع، أقل من دقيقة</h1><p>الجوال يفحص الكاميرات والصوت لوحده، ثم تمرر إصبعك على الشاشة. الصور والصوت ما تُحفظ.</p><button id="go">ابدأ الفحص</button>';
 $('#go').onclick=run;
 </script></body></html>
