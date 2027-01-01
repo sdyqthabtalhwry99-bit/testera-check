@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = 8765
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(os.getenv("LOCALAPPDATA") or os.path.expanduser("~"), "Testera")
+ARCHIVE = os.path.join(os.path.expanduser("~"), "Documents", "Testera")  # the shop keeps a copy of each certificate
 ADB_URL = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
 NOWIN = {"creationflags": 0x08000000} if os.name == "nt" else {}
 
@@ -382,6 +383,16 @@ class Page(BaseHTTPRequestHandler):
         if self.path == "/again":
             SEEN.clear()
             put(status="waiting", device=None, note="")
+            return self.reply(b"{}", "application/json")
+        m = re.fullmatch(r"/save/(TS-\d{6}-\d{6})", self.path)
+        size = int(self.headers.get("Content-Length") or 0)
+        if m and 0 < size < 40_000_000:
+            body = self.rfile.read(size)
+            if body[:8] != b"\x89PNG\r\n\x1a\n":
+                return self.reply(b"", "text/plain", 400)
+            os.makedirs(ARCHIVE, exist_ok=True)
+            with open(os.path.join(ARCHIVE, m.group(1) + ".png"), "wb") as f:
+                f.write(body)
             return self.reply(b"{}", "application/json")
         self.reply(b"", "text/plain", 404)
 

@@ -23,7 +23,7 @@ a.btn{display:inline-block;background:#00764b;color:#fff;font-weight:700;text-de
 </style></head><body><header><b>تيستيرا</b><span>TESTERA</span></header><main id="m"></main>
 <script>
 const $=s=>document.querySelector(s),m=$('#m'),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let last='',D=null,T={},F={};
+let last='',D=null,T={},F={},IMG=[],NO='';
 const colors=()=>{try{return JSON.parse(localStorage.getItem('colors'))||{}}catch(e){return{}}};
 const shopName=()=>{try{return localStorage.getItem('shop')||''}catch(e){return''}};
 // name, weight, critical
@@ -34,7 +34,7 @@ function checks(){const r=Object.entries(MAN).map(([k,x])=>({n:x[0],w:x[1],c:x[2
  if(D.tampered!=null)r.push({n:'النظام أصلي',w:2,s:!D.tampered});
  if(D.panics!=null)r.push({n:'بدون أعطال مفاجئة',w:2,s:D.panics<3});return r}
 function grade(){const c=checks(),d=c.filter(x=>x.s!=null),sum=a=>a.reduce((t,x)=>t+x.w,0),bad=c.filter(x=>x.s===false),crit=bad.some(x=>x.c),cover=sum(d)/sum(c),score=d.length?Math.round(sum(d.filter(x=>x.s))/sum(d)*100):0;
- return{c,bad,full:cover>=.75,score,t:cover<.75?'غير مكتمل':crit?'مشكلة حرجة':score>=95?'ممتاز':score>=85?'جيد جدًا':score>=70?'جيد':'يحتاج صيانة',crit}}
+ return{c,bad,full:cover>=.75,score,t:cover<.75?'بيانات الجهاز':crit?'مشكلة حرجة':score>=95?'ممتاز':score>=85?'جيد جدًا':score>=70?'جيد':'يحتاج صيانة',crit}}
 const ENABLE=`<ol><li>سامسونج: الإعدادات ← حول الهاتف ← معلومات البرنامج، واضغط «رقم البنية» 7 مرات.<br>ريدمي وشاومي: الإعدادات ← حول الهاتف، واضغط «إصدار النظام» 7 مرات.</li><li>ارجع للإعدادات ← خيارات المطور ← شغّل «تصحيح أخطاء USB».</li><li>اضغط «سماح» لما تظهر الرسالة.</li></ol>`;
 const STORE='https://apps.microsoft.com/detail/9NP83LWLPZ9K';
 const APPLE=`<div class="box"><h2>ناقص برنامج Apple على هذا الكمبيوتر</h2><p>بدونه الآيفون يشحن فقط. ثبّته مرة واحدة:</p><ol><li>اضغط الزر وثبّت «Apple Devices» من متجر مايكروسوفت.</li><li>افتحه مرة واحدة واتركه مفتوحًا.</li><li>افصل الآيفون ووصّله.</li></ol><a class="btn" href="${STORE}" target="_blank" rel="noopener">ثبّت برنامج Apple</a></div>`;
@@ -50,34 +50,43 @@ function done(){
  m.innerHTML=`<h1>${esc(D.model)}</h1>${D.locked?`<div class="warn r"><b>لا تشترِ قبل إزالة الحساب.</b> ${D.os==='ios'?'خلّ الزبون يطفي «تحديد موقع الـ iPhone» ويسجل خروجه.':'خلّ الزبون يحذف حساباته من الإعدادات ← الحسابات.'}</div>`:''}${D.sensors&&D.sensors.length?`<div class="warn">حساسات ما ظهرت: ${esc(D.sensors.join('، '))}</div>`:''}
  <div class="cols"><div><div class="box"><h2>قرأه النظام من الجوال</h2>${specs().map(x=>`<div class="l"><span>${x[0]}</span><b class="${/[\u0600-\u06ff]/.test(x[1]??na)?'a':''}">${esc(x[1]??na)}</b></div>`).join('')}</div>
  <div class="box" style="margin-top:18px"><h2>يجربه الموظف</h2>${Object.entries(MAN).map(([k,x])=>`<div class="t"><span>${x[0]}</span><button class="s ok" data-k="${k}" data-v="1" aria-pressed="${T[k]===true}">سليم</button><button class="s no" data-k="${k}" data-v="0" aria-pressed="${T[k]===false}">خلل</button></div>`).join('')}<div class="act"><button class="s" id="all">الباقي كله سليم</button></div></div></div>
- <div class="box"><canvas id="c" width="1080" height="1350" aria-label="الشهادة"></canvas><div class="two"><div><label for="f1">سعر الشراء</label><input id="f1" data-f="price" inputmode="decimal"></div><div><label for="f2">الموظف</label><input id="f2" data-f="by"></div><div><label for="f3">IMEI (اكتب *#06#)</label><input id="f3" data-f="imei" dir="ltr" inputmode="numeric" maxlength="15"></div><div><label for="f4">اللون (تأكد منه)</label><input id="f4" data-f="color"></div></div><label for="f5">اسم المحل على الشهادة</label><input id="f5" data-f="shop"><label for="f6">ملاحظات</label><input id="f6" data-f="note">
+ <div class="box"><canvas id="c" width="1080" height="1350" aria-label="الشهادة"></canvas><div class="two"><div><label for="f1">سعر الشراء</label><input id="f1" data-f="price" inputmode="decimal"></div><div><label for="f2">الموظف</label><input id="f2" data-f="by"></div><div><label for="f3">IMEI (اكتب *#06#)</label><input id="f3" data-f="imei" dir="ltr" inputmode="numeric" maxlength="15"></div><div><label for="f4">اللون (تأكد منه)</label><input id="f4" data-f="color"></div></div><label for="f5">اسم المحل على الشهادة</label><input id="f5" data-f="shop"><label for="f6">ملاحظات تظهر في الشهادة</label><input id="f6" data-f="note" maxlength="220" placeholder="مثال: الشاشة مغيرة، خدش في الظهر"><label for="ph">صور الجوال (حتى 4)</label><input id="ph" type="file" accept="image/*" multiple><div id="pl" class="act" style="margin-top:6px"></div>
  <div class="act"><button id="dl">نزّل الشهادة</button><button id="ci">انسخ الشهادة صورة</button><button id="cm">انسخ رسالة الشراء</button><button class="s" id="ag">جوال جديد</button></div><div id="say" role="status"></div></div></div>`;
  m.querySelectorAll('[data-f]').forEach(i=>{i.value=F[i.dataset.f]||'';i.oninput=()=>{F[i.dataset.f]=i.value.trim();if(i.dataset.f==='shop')try{localStorage.setItem('shop',i.value.trim())}catch(e){}draw()};if(i.dataset.f==='color')i.onchange=()=>{if(D.color_key&&F.color)try{localStorage.setItem('colors',JSON.stringify({...colors(),[D.color_key]:F.color}))}catch(e){}}});
  const marks=()=>m.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',T[b.dataset.k]===(b.dataset.v==='1')));
  m.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{T[b.dataset.k]=b.dataset.v==='1';marks();draw()});
  $('#all').onclick=()=>{for(const k in MAN)T[k]??=true;marks();draw()};
- const ready=()=>{if(grade().full)return 1;say('كمّل تجربة الموظف أول.')};
- $('#dl').onclick=()=>ready()&&$('#c').toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`شهادة تيستيرا ${D.model.replace(/[^\w\u0600-\u06ff .-]/g,'')} ${(F.imei||'').slice(-4)}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);say('نزلت الشهادة.')});
+ const ready=()=>1;
+ const pics=()=>{$('#pl').innerHTML=IMG.length?`<span>${IMG.length} صور</span><button class="s" id="px">احذف الصور</button>`:'';if(IMG.length)$('#px').onclick=()=>{IMG=[];$('#ph').value='';pics();draw()}};
+ $('#ph').onchange=async e=>{for(const f of e.target.files){if(IMG.length>=4){say('الحد 4 صور.');break}try{IMG.push(await createImageBitmap(f))}catch(x){say('صورة ما انفتحت: '+f.name)}}pics();draw()};
+ $('#dl').onclick=()=>ready()&&$('#c').toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`شهادة تيستيرا ${D.model.replace(/[^\w\u0600-\u06ff .-]/g,'')} ${(F.imei||'').slice(-4)}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);say('نزلت الشهادة.');fetch('/save/'+NO,{method:'POST',body:b}).then(r=>r.ok&&say('نزلت الشهادة، وانحفظت نسخة في المستندات ← Testera.')).catch(()=>{})});
  $('#ci').onclick=async()=>{if(!ready())return;try{await navigator.clipboard.write([new ClipboardItem({'image/png':new Promise(r=>$('#c').toBlob(r))})]);say('انسخت الشهادة. الصقها في المجموعة.')}catch(e){say('المتصفح ما سمح بالنسخ. نزّلها بدل النسخ.')}};
  $('#cm').onclick=async()=>{if(!ready())return;try{await navigator.clipboard.writeText(msg());say('انسخت الرسالة. الصقها في المجموعة.')}catch(e){say('المتصفح ما سمح بالنسخ.')}};
  $('#ag').onclick=()=>{if($('#ag').dataset.y)return fetch('/again',{method:'POST'});$('#ag').dataset.y=1;$('#ag').textContent='تأكيد: امسح وابدأ';};
  draw()}
 const say=t=>{$('#say').textContent=t};
 const today=()=>new Date().toLocaleDateString('en-CA').replace(/-/g,'/');
-function msg(){const g=grade(),untested=g.c.filter(x=>x.s==null).map(x=>x.n);return[`✅ *تم شراء جوال*`,...specs().filter(x=>x[1]!=null&&x[1]!=='').map(x=>`${x[0]}: ${x[1]}`),F.color&&`اللون: ${F.color}`,`النتيجة: ${g.score} من 100 (${g.t})`,g.bad.length?`فيه خلل: ${g.bad.map(x=>x.n).join('، ')}`:'كل ما تم فحصه سليم',untested.length&&`لم يُفحص: ${untested.join('، ')}`,F.price&&`سعر الشراء: ${F.price} ريال`,F.by&&`الموظف: ${F.by}`,F.note&&`ملاحظات: ${F.note}`,`التاريخ: ${today()}`].filter(Boolean).join('\n')}
+function msg(){const g=grade(),untested=g.c.filter(x=>x.s==null).map(x=>x.n);return[`✅ *تم شراء جوال*`,...specs().filter(x=>x[1]!=null&&x[1]!=='').map(x=>`${x[0]}: ${x[1]}`),F.color&&`اللون: ${F.color}`,g.full&&`النتيجة: ${g.score} من 100 (${g.t})`,g.bad.length?`فيه خلل: ${g.bad.map(x=>x.n).join('، ')}`:'كل ما تم فحصه سليم',`رقم الشهادة: ${NO}`,untested.length&&`لم يُفحص: ${untested.join('، ')}`,F.price&&`سعر الشراء: ${F.price} ريال`,F.by&&`الموظف: ${F.by}`,F.note&&`ملاحظات: ${F.note}`,`التاريخ: ${today()}`].filter(Boolean).join('\n')}
 function draw(){const g=grade(),x=$('#c').getContext('2d'),C=540,Y=560,G='#3ee6a0',t=(s,px,py,f,c,al='center',dir='rtl',w=940)=>{x.font=f;x.fillStyle=c;x.textAlign=al;x.direction=dir;x.fillText(s,px,py,w)};
- x.fillStyle='#07231d';x.fillRect(0,0,1080,1350);
+ const rows=[...specs().filter(r=>r[0]!=='الجهاز').map(r=>r[0]==='IMEI'?['آخر 4 أرقام IMEI',F.imei?F.imei.slice(-4):null]:r),['اللون',F.color]].filter(r=>r[1]!=null&&r[1]!==''),u=g.c.filter(v=>v.s==null).map(v=>v.n);
+ const wrap=(s,f,w)=>{x.font=f;const o=[];let l='';for(const k of s.split(/\s+/)){if(l&&x.measureText(l+' '+k).width>w){o.push(l);l=k}else l=l?l+' '+k:k}if(l)o.push(l);return o};
+ const B='700 28px P',N5='500 26px P',note=F.note?wrap('ملاحظات: '+F.note,B,930):[],un=u.length?wrap('لم يُفحص: '+u.join('، '),N5,930):[],rh=78,ph=IMG.length?Math.ceil(IMG.length/2)*330+10:0;
+ const top=1050,H=top+110+Math.ceil(rows.length/2)*rh+(note.length+un.length)*42+30+ph+120,cv=$('#c');if(cv.height!==H)cv.height=H;
+x.fillStyle='#07231d';x.fillRect(0,0,1080,H);
  for(const[R,a,n,k,o]of[[285,46,12,14,.34],[395,62,18,12,.17],[560,90,24,10,.08]]){x.strokeStyle=G;x.globalAlpha=o;for(let j=0;j<k;j++){x.beginPath();for(let i=0;i<=720;i++){const q=i/360*Math.PI,r=R+a*Math.sin(n*q+j*2*Math.PI/k)+a*.35*Math.sin(3*n*q-j*.5);x.lineTo(C+r*Math.cos(q),Y+r*Math.sin(q))}x.stroke()}}
  x.globalAlpha=1;x.fillStyle='#07231d';x.beginPath();x.arc(C,Y,236,0,7);x.fill();x.lineWidth=20;const N=g.c.length;g.c.forEach((v,i)=>{x.strokeStyle=v.s==null?'#33564b':v.s?G:'#ff6b5e';x.beginPath();x.arc(C,Y,206,i/N*2*Math.PI-Math.PI/2+.035,(i+1)/N*2*Math.PI-Math.PI/2-.035);x.stroke()});x.lineWidth=1;
  t('شهادة تيستيرا',1008,128,'700 72px K','#f2fbf6','right');t('TESTERA',72,112,'700 34px P',G,'left','ltr');
  if(g.full)t(String(g.score),C,600,'700 150px P','#f2fbf6','center','ltr');t(g.t,C,g.full?665:575,'700 42px P',g.crit?'#ff8f84':G);
  t(D.model+(D.gb?' · '+(D.gb>=1024?D.gb/1024+' TB':D.gb+' GB'):''),C,930,'700 54px P','#f2fbf6','center','ltr');
- t([F.color,D.battery!=null&&`البطارية ${D.battery}%`,`${g.c.filter(v=>v.s).length} من ${N} سليم`,D.system].filter(Boolean).join('  ·  '),C,982,'500 28px P','#b9d9cc');
+ t([F.color,D.battery!=null&&`البطارية ${D.battery}%`,g.full?`${g.c.filter(v=>v.s).length} من ${N} سليم`:`فُحص ${g.c.filter(v=>v.s!=null).length} من ${N}`,D.system].filter(Boolean).join('  ·  '),C,982,'500 28px P','#b9d9cc');
  if(g.bad.length)t('خلل: '+g.bad.map(v=>v.n).join('، '),C,1026,'700 27px P','#ff8f84');
- x.fillStyle='#eafaf1';x.fillRect(0,1050,1080,300);x.fillStyle='#07231d';for(let i=0;i<28;i++){x.beginPath();x.arc(i*40+20,1050,12,0,7);x.fill()}
- const d='#07231d';t(F.shop?'فُحص في '+F.shop:'فُحص في المحل بالكيبل',1008,1135,'700 38px P',d,'right');t(`آخر 4 أرقام من IMEI: ${F.imei?F.imei.slice(-4):'غير مسجل'}     التاريخ: ${today()}`,1008,1195,'500 28px P',d,'right');
- const u=g.c.filter(v=>v.s==null).map(v=>v.n);if(u.length)t('لم يُفحص: '+u.join('، '),1008,1242,'500 25px P','#2d5146','right');t('النتيجة تصف حالة الجهاز وقت الفحص، وصحة البطارية تقديرية.',1008,1292,'500 25px P','#2d5146','right')}
-async function tick(){try{const s=await(await fetch('/state')).json(),k=JSON.stringify([s.status,s.note,s.apple,s.adb,s.phone,s.device]);if(s.status==='done'?JSON.stringify(s.device)!==JSON.stringify(D):k!==last){last=k;if(s.status==='done'){D=s.device;T={};F={shop:shopName(),imei:D.imei||'',color:colors()[D.color_key]||D.color||''};await Promise.all(['700 20px K','700 20px P','500 20px P'].map(f=>document.fonts.load(f,'ش A')));done()}else{D=null;wait(s)}}}
+ const d='#07231d',m2='#2d5146';x.fillStyle='#eafaf1';x.fillRect(0,top,1080,H-top);x.fillStyle=d;for(let i=0;i<28;i++){x.beginPath();x.arc(i*40+20,top,12,0,7);x.fill()}
+ t(F.shop?'فُحص في '+F.shop:'فُحص في المحل بالكيبل',1008,top+75,'700 36px P',d,'right','rtl',560);t(NO,72,top+73,'700 27px P',d,'left','ltr',340);let y=top+110;
+ rows.forEach((r,i)=>{const R=i%2?504:1008,yy=y+Math.floor(i/2)*rh;x.fillStyle='#b9dccb';x.fillRect(R-432,yy,432,2);t(r[0],R,yy+30,'500 21px P',m2,'right','rtl',430);t(String(r[1]),R,yy+63,B,d,'right',/[\u0600-\u06ff]/.test(r[1])?'rtl':'ltr',430)});
+ y+=Math.ceil(rows.length/2)*rh+36;for(const l of note){t(l,1008,y,B,'#8a3b00','right');y+=42}for(const l of un){t(l,1008,y,N5,m2,'right');y+=42}
+ IMG.forEach((im,i)=>{const w=458,hh=310,px=i%2?72:550,py=y-10+Math.floor(i/2)*330,s=Math.max(w/im.width,hh/im.height),sw=w/s,sh=hh/s;x.drawImage(im,(im.width-sw)/2,(im.height-sh)/2,sw,sh,px,py,w,hh)});
+ t(`التاريخ: ${today()}`,1008,H-76,B,d,'right');t('تصف حالة الجهاز وقت الفحص. صحة البطارية تقديرية.',1008,H-34,'500 24px P',m2,'right')}
+async function tick(){try{const s=await(await fetch('/state')).json(),k=JSON.stringify([s.status,s.note,s.apple,s.adb,s.phone,s.device]);if(s.status==='done'?JSON.stringify(s.device)!==JSON.stringify(D):k!==last){last=k;if(s.status==='done'){D=s.device;T={};IMG=[];NO='TS-'+new Date().toLocaleString('sv').replace(/\D/g,'').replace(/^20(\d{6})(\d{6}).*/,'$1-$2');F={shop:shopName(),imei:D.imei||'',color:colors()[D.color_key]||D.color||''};await Promise.all(['700 20px K','700 20px P','500 20px P'].map(f=>document.fonts.load(f,'ش A')));done()}else{D=null;wait(s)}}}
  catch(e){if(last!=='x'){last='x';if(!D)m.innerHTML='<div class="hero"><h1>البرنامج مقفل</h1><p>شغّل برنامج تيستيرا من سطح المكتب.</p></div>'}}setTimeout(tick,1000)}
 tick();
 </script></body></html>
