@@ -1,167 +1,52 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="robots" content="noindex">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0e1a2b">
-<title>تيستيرا | افحص جوالك قبل البيع والشراء</title>
-<meta name="description" content="فحص مجاني للآيفون والأندرويد من المتصفح مع شهادة برمز QR">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>تيستيرا | الفحص السريع</title>
 <style>
-:root{--ink:#0e1a2b;--acc:#008a58;--bad:#c92a36;--mut:#56657a;--line:#dfe5ec}
-*{box-sizing:border-box}
-body{margin:0;background:#f3f6f8;color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic",system-ui,Tahoma,sans-serif}
-header{background:var(--ink);color:#fff;padding:14px 18px;display:flex;gap:10px;align-items:baseline}
-header b{font-size:20px;letter-spacing:2px}header span{color:#9fe3c6}
-main{max-width:580px;margin:auto;padding:18px 16px 60px}
-h1{font-size:27px;line-height:1.35;margin:10px 0}h2{font-size:19px;margin:22px 0 8px}p{margin:6px 0}
-.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
-.mut{color:var(--mut);font-size:14px}
-button{font:inherit;font-weight:600;border:0;border-radius:11px;padding:11px 18px;min-height:46px;background:var(--acc);color:#fff;cursor:pointer}
-button.sec{background:#e4e9ef;color:var(--ink)}button.bad{background:var(--bad)}button.w{width:100%;margin-top:8px}
-button:disabled{opacity:.5}button:focus-visible{outline:3px solid #7cc7ff}
-label{display:block;font-size:14px;margin:12px 0 4px}
-input,select{width:100%;font:inherit;padding:10px 12px;border:1px solid #b9c4d0;border-radius:10px;background:#fff;color:var(--ink)}
-.bar{height:8px;background:#dfe5ec;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
-.r{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.r:last-child{border:0}
-.r>div{flex:1;min-width:0}.r small{display:block;color:var(--mut)}
-.p{font-size:13px;font-weight:700;border-radius:20px;padding:3px 11px;white-space:nowrap;background:#e9edf2;color:#56657a}
-.p.pass{background:#def5ea;color:#00693f}.p.fail{background:#fde6e8;color:#b01f2b}
-.score{font-size:60px;font-weight:700;line-height:1.1}.qr{display:inline-block;padding:10px;background:#fff}
-.note{background:#fff4dd;color:#744600;border-radius:12px;padding:12px 14px;margin:12px 0;font-size:15px}
-.note.red{background:#fde6e8;color:#951823}.code{direction:ltr;display:inline-block;letter-spacing:2px;font-weight:700}
-#full{position:fixed;inset:0;z-index:9;background:#000;display:none}
-#grid{position:absolute;inset:0;display:grid;touch-action:none}#grid i{border:1px solid #ffffff2b;background:#1a2433}#grid i.on{background:#00a86b}
-#ov{position:fixed;inset:auto 0 0;z-index:10;background:#fff;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:none;flex-wrap:wrap;gap:8px;justify-content:center;text-align:center;box-shadow:0 -4px 24px #0004}
-#ov p{width:100%;font-weight:600}
-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-</style>
-</head>
-<body>
-<header><b>TESTERA</b><span>تيستيرا</span></header>
-<main id="m"></main><div id="full"></div><div id="ov"></div>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none}body{margin:0;background:#07231d;color:#f2fbf6;font:500 18px/1.6 system-ui,Tahoma,sans-serif;min-height:100dvh}
+main{max-width:520px;margin:auto;padding:26px 20px calc(26px + env(safe-area-inset-bottom));min-height:100dvh;display:flex;flex-direction:column;justify-content:center}
+h1{font-size:30px;line-height:1.35;margin:0 0 8px}p{margin:0 0 18px;color:#b9d9cc}
+button{font:inherit;font-weight:700;border:0;border-radius:14px;padding:16px;min-height:58px;width:100%;background:#3ee6a0;color:#07231d;margin-top:12px}button.s{background:#15453a;color:#f2fbf6}button:focus-visible{outline:3px solid #ffb84d}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g button{margin:0;background:#15453a;color:#f2fbf6;font-size:16px;padding:10px}.g button[aria-pressed=true]{background:#ff6b5e;color:#2b0500}
+li{margin:6px 0}#full{position:fixed;inset:0;z-index:5;display:none;touch-action:none;background:#0e1a2b}
+#full i{border:1px solid #ffffff30}#full i.on{background:#00a86b}#no{position:fixed;inset:auto 20px calc(20px + env(safe-area-inset-bottom));z-index:6;width:auto;display:none}
+video{position:fixed;width:2px;height:2px;opacity:.01;pointer-events:none}
+</style></head><body><main id="m"></main><div id="full"></div><button id="no">فيه مكان ما يستجيب</button>
 <script>
-
-const $=s=>document.querySelector(s),m=$('#m'),full=$('#full'),ov=$('#ov');
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const UA=navigator.userAgent,iPhone=/iPhone/.test(UA),android=/Android/.test(UA);
-// code: [name, weight, platform (''=both), critical, kind]
-const DEF={
- touch:['اللمس',3],multi:['اللمس المتعدد',1],colors:['ألوان الشاشة والبقع',3],rear:['الكاميرا الخلفية',2],front:['الكاميرا الأمامية',2],
- speaker:['السماعة',2],mic:['المايك',2],motion:['حساس الحركة والدوران',1],vibrate:['الاهتزاز',1,'android'],charge:['الشحن',2],
- battery:['صحة البطارية',3],parts:['القطع الأصلية',3,'ios'],lock:['الجهاز غير مقفل بحساب',5,'',1],calls:['الشبكة والمكالمات',3,'',1],bio:['بصمة الوجه أو الإصبع',2],buttons:['الأزرار',1],body:['الهيكل والزجاج',2]};
-let S={d:{os:'android'},r:{}};
-const save=()=>{fetch('/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(S.r)}).catch(()=>{})};
-const codes=()=>['touch','multi','colors','rear','front','speaker','mic','vibrate','bio','buttons','calls','parts','body'];
-function grade(r,os){
- let all=0,done=0,ok=0,crit=[];
- for(const c of codes(os)){const w=DEF[c][1],s=r[c]?.s;all+=w;if(s==='pass'||s==='fail'){done+=w;if(s==='pass')ok+=w;else if(DEF[c][3])crit.push(DEF[c][0])}}
- const cover=Math.round(done/all*100),score=done?Math.round(ok/done*100):0,full=cover>=75;
- return{cover,score,full,crit,t:!full?'الفحص غير مكتمل':crit.length?'لا تشترِ قبل حل المشكلة':score>=95?'ممتاز':score>=85?'جيد جدًا':score>=70?'جيد مع ملاحظات':'يحتاج صيانة'};
-}
-const open=h=>{full.innerHTML=h;full.style.display='block'};
-const shut=()=>{full.style.display=ov.style.display='none';full.innerHTML=''};
-const say=t=>{ov.innerHTML=`<p>${t}</p>`;ov.style.display='flex'};
-function choose(t,o){say(t);o.forEach(x=>{const b=document.createElement('button');b.textContent=x[0];b.className=x[2]||'';b.onclick=()=>{ov.style.display='none';ov.dispatchEvent(new CustomEvent('pick',{detail:x[1]}))};ov.append(b)});
- return new Promise(r=>ov.addEventListener('pick',e=>r(e.detail),{once:true}))}
-const YN=(y,n)=>[[y,'pass'],[n,'fail','bad'],['تخطَّ','skip','sec']];
-const user=(s,v)=>({s,by:'user',v}),auto=(s,v)=>({s,by:'auto',v});
-
-// ---------- tests run on the phone itself
-const RUN={
- touch:{h:'مرر إصبعك على كل المربعات حتى تصير خضراء. ينتهي الاختبار لوحده.',f:()=>new Promise(res=>{
-  const c=8,r=16;open(`<div id="grid" style="grid-template:repeat(${r},1fr)/repeat(${c},1fr)">${'<i></i>'.repeat(c*r)}</div>`);
-  const g=$('#grid');let last=Date.now(),asking=0,end=0;
-  const stop=x=>{end=1;clearInterval(t);res(x)};
-  const hit=e=>{e.preventDefault();last=Date.now();if(asking&&!end){ov.style.display='none';asking=0}
-   for(const p of e.touches||[e]){const el=document.elementFromPoint(p.clientX,p.clientY);if(el&&el.parentNode===g)el.classList.add('on')}
-   if(!end&&g.querySelectorAll('.on').length===c*r)stop(auto('pass','100%'))};
-  g.addEventListener('touchstart',hit,{passive:false});g.addEventListener('touchmove',hit,{passive:false});
-  g.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&e.buttons)hit(e)});
-  const t=setInterval(()=>{if(asking||end||Date.now()-last<5000)return;asking=1;const n=c*r-g.querySelectorAll('.on').length;
-   ov.innerHTML=`<p>باقي ${n} مربع. كمّل اللمس، أو أنهِ إذا ما تستجيب.</p>`;const b=document.createElement('button');b.className='bad';b.textContent='ما تستجيب';b.onclick=()=>stop(auto('fail',`${Math.round((c*r-n)/(c*r)*100)}%`));
-   const k=document.createElement('button');k.className='sec';k.textContent='أكمل اللمس';k.onclick=()=>{ov.style.display='none';asking=0;last=Date.now()};ov.append(k,b);ov.style.display='flex'},500)})},
- multi:{h:'ضع 3 أصابع على الشاشة مع بعض.',f:()=>new Promise(res=>{open('<div id="grid" style="place-items:center;color:#fff;font-size:70px">0</div>');const g=$('#grid');let x=0,t;
-  const f=e=>{e.preventDefault();x=Math.max(x,e.touches.length);g.textContent=x;if(x>=3){clearTimeout(t);res(auto('pass',x+' أصابع'))}};
-  g.addEventListener('touchstart',f,{passive:false});t=setTimeout(()=>res(x?auto('fail',x+' أصابع'):{s:'skip'}),12000)})},
- colors:{h:'تظهر لك ألوان كاملة. ارفع السطوع ودوّر على بقع أو خطوط أو نقاط ميتة.',f:async()=>{for(const c of['#f00','#0f0','#00f','#fff','#000','#808080']){open(`<div style="position:absolute;inset:0;background:${c}"></div>`);await new Promise(r=>full.onclick=r)}full.onclick=null;
-  return user(await choose('كيف كانت الشاشة؟',YN('نظيفة','فيها عيب')))},tip:'المس الشاشة للانتقال للون التالي.'},
- rear:{h:'تفتح الكاميرا الخلفية. قرّبها من كتابة وتأكد من الوضوح.',f:()=>cam('environment')},
- front:{h:'تفتح الكاميرا الأمامية. تأكد من وضوح وجهك. الصورة ما تُحفظ ولا تُرسل.',f:()=>cam('user')},
- speaker:{h:'ارفع الصوت وألغِ الوضع الصامت، وتسمع نغمة.',f:async()=>{const a=new(window.AudioContext||webkitAudioContext)(),g=a.createGain();await a.resume();g.gain.value=.4;g.connect(a.destination);
-  [440,880,1760].forEach((f,i)=>{const o=a.createOscillator();o.frequency.value=f;o.connect(g);o.start(a.currentTime+i*.7);o.stop(a.currentTime+i*.7+.6)});say('تشغيل النغمة…');await wait(2300);a.close();return user(await choose('كيف كان الصوت؟',YN('واضح','ضعيف أو مشوش')))}},
- mic:{h:'تكلم 4 ثوانٍ والجهاز يقيس صوتك. التسجيل ما يُحفظ.',f:async()=>{const a=new(window.AudioContext||webkitAudioContext)();a.resume();let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{noiseSuppression:false,echoCancellation:false}})}catch(e){a.close();return{s:'skip',v:'لم يُسمح بالمايك'}}
-  const n=a.createAnalyser();n.fftSize=1024;a.createMediaStreamSource(st).connect(n);const z=a.createGain();z.gain.value=0;n.connect(z).connect(a.destination);await a.resume();const b=new Uint8Array(1024);let x=0;say('تكلم الآن بصوت عادي…');
-  for(let i=0;i<40;i++){await wait(100);n.getByteTimeDomainData(b);for(const q of b)x=Math.max(x,Math.abs(q-128))}st.getTracks().forEach(t=>t.stop());a.close();
-  if(x>=8)return auto('pass');const k=await choose('ما وصل صوت كافٍ. جرب مرة ثانية وتكلم قريب من المايك.',[['إعادة','again'],['ما يلقط صوتي','fail','bad'],['تخطَّ','skip','sec']]);return k==='again'?RUN.mic.f():user(k)}},
- motion:{h:'حرّك الجوال ولفّه في كل الاتجاهات 5 ثوانٍ.',f:async()=>{const P=window.DeviceMotionEvent;try{if(P?.requestPermission&&await P.requestPermission()!=='granted')return{s:'skip',v:'لم يُسمح بالحساس'}}catch(e){return{s:'skip'}}
-  let n=0,mv=0,ro=0,p;const h=e=>{const a=e.accelerationIncludingGravity,g=e.rotationRate;if(a?.x==null)return;n++;if(p)mv=Math.max(mv,Math.abs(a.x-p.x)+Math.abs(a.y-p.y)+Math.abs(a.z-p.z));p=p||{x:a.x,y:a.y,z:a.z};if(g?.alpha!=null)ro=Math.max(ro,Math.abs(g.alpha),Math.abs(g.beta),Math.abs(g.gamma))};
-  addEventListener('devicemotion',h);say('حرّك الجوال ولفّه الآن…');await wait(5000);removeEventListener('devicemotion',h);
-  if(!n)return{s:'skip',v:'المتصفح لا يقرأ الحساس'};return mv>3&&ro>20?auto('pass'):auto('fail',mv>3?'الدوران لا يستجيب':'الحركة لا تستجيب')}},
- vibrate:{h:'المفروض يهتز الجوال مرتين.',f:async()=>{if(!navigator.vibrate)return{s:'skip'};navigator.vibrate([500,250,500]);say('…');await wait(1300);return user(await choose('حسيت بالاهتزاز؟',YN('نعم','لا')))}},
- charge:{h:'وصّل الشاحن الآن ثم ابدأ.',f:async()=>{if(navigator.getBattery){const b=await navigator.getBattery();say('وصّل الشاحن… ننتظر 15 ثانية');for(let i=0;i<30&&!b.charging;i++)await wait(500);if(b.charging)return auto('pass')}
-  return user(await choose('هل ظهرت علامة الشحن؟',YN('نعم','لا')))}}
-};
-async function cam(f){let st;try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:f}}})}catch(e){return e.name==='NotFoundError'?auto('fail','الكاميرا لا تستجيب'):{s:'skip',v:'لم يُسمح بالكاميرا'}}
- open('<video playsinline autoplay muted></video>');$('video').srcObject=st;const r=await choose('هل الصورة واضحة؟',YN('واضحة','ضباب أو بقع أو سواد'));st.getTracks().forEach(t=>t.stop());return user(r)}
-
-// ---------- guided checks the browser is not allowed to read
-const GUIDE={
- battery:{i:'الإعدادات ← البطارية ← صحة البطارية. اكتب السعة القصوى.',a:'سامسونج: تطبيق Samsung Members ← التشخيص ← حالة البطارية. ريدمي وغيره: الإعدادات ← البطارية. المكان يختلف حسب الإصدار، وبعض الأجهزة ما تعرضها.'},
- parts:{a:'شف الشاشة والظهر: لونها طبيعي وأطرافها راكبة؟ اسأل صاحب الجوال إذا غيّر الشاشة أو البطارية.',i:'الإعدادات ← عام ← حول. شف إذا فيه «سجل القطع والصيانة» أو رسالة «قطعة غير معروفة». إذا ما ظهر شيء في جهاز قديم فاختر «تخطَّ».',y:'كلها أصلية',n:'فيها قطعة غير معروفة'},
- lock:{i:'الإعدادات ← اسم صاحب الجهاز ← تحديد الموقع ← تحديد موقع الـ iPhone. لازم يكون مطفأ والحساب مسجل خروجه قبل الاستلام.',a:'الإعدادات ← الحسابات. لازم يُحذف حساب Google وحساب الشركة قبل إعادة الضبط وقبل الاستلام.',y:'الحساب محذوف',n:'باقي مقفل بحساب'},
- calls:{i:'ركّب شريحة واتصل. تأكد من الصوت عند الطرفين، وجرّب الواي فاي والبلوتوث.',y:'كلها تشتغل',n:'فيها مشكلة'},
- bio:{i:'اقفل الشاشة وافتحها بالبصمة، ثم ارجع لهذه الصفحة.',y:'تشتغل',n:'ما تشتغل'},
- buttons:{i:'جرّب زر التشغيل ورفع الصوت وخفضه.',y:'كلها تشتغل',n:'فيها زر خربان'},
- body:{i:'شف الشاشة والظهر والأطراف: كسر أو شق أو انحناء؟',y:'بدون كسر',n:'فيه كسر أو انحناء'}};
-
-function home(){
- const n=Object.keys(S.r).length;
- m.innerHTML=`<h1>اعرف حالة الجوال قبل ما تبيع أو تشتري</h1><p>فحص مجاني للآيفون وسامسونج وريدمي وغيرها، بدون تحميل أي تطبيق. في النهاية تطلع لك نتيجة برمز QR يشوفها المشتري.</p>
- ${iPhone||android?`<button class="w" id="go">${n?'أكمل الفحص':'ابدأ الفحص'}</button>${n?'<button class="w sec" id="new">فحص جديد</button>':''}`:`<div class="card" style="text-align:center"><p><b>افتح الصفحة على الجوال اللي تبغى تفحصه</b></p><div class="qr" id="qr"></div><p class="mut">وجّه كاميرا الجوال على الرمز</p></div>`}
- <div class="card"><b>عندك رمز نتيجة؟</b><form id="v"><label for="vc">رمز النتيجة</label><input id="vc" dir="ltr" maxlength="10" autocomplete="off" required><button class="w sec">اعرض النتيجة</button></form></div>
- <p class="mut">الصور والصوت ما تُحفظ ولا تُرسل. المتصفح ما يقدر يقرأ البطارية ولا القطع الداخلية، فنرشدك لمكانها وأنت تسجلها.</p>`;
- if($('#go'))$('#go').onclick=()=>n?list():device();if($('#new'))$('#new').onclick=()=>{S={d:{os:iPhone?'ios':'android'},r:{}};save();device()};
- if($('#qr'))new QRCode($('#qr'),{text:location.origin+location.pathname,width:170,height:170});
- $('#v').onsubmit=e=>{e.preventDefault();location.search='?c='+encodeURIComponent($('#vc').value.trim().toUpperCase())};
-}
-async function device(){
- let model=S.d.model||'';
- if(!model&&navigator.userAgentData?.getHighEntropyValues)try{model=(await navigator.userAgentData.getHighEntropyValues(['model'])).model||''}catch(e){}
- const ios=S.d.os==='ios';
- m.innerHTML=`<h1>بيانات الجهاز</h1><form id="f"><label for="mo">الموديل</label><input id="mo" required maxlength="40" value="${esc(model)}" placeholder="${ios?'iPhone 15 Pro':'Galaxy S24 Ultra'}">
- <p class="mut">${ios?'تلقاه في الإعدادات ← عام ← حول':'تلقاه في الإعدادات ← حول الهاتف'}</p><label for="st">السعة</label><select id="st">${['','64','128','256','512','1024','2048'].map(x=>`<option value="${x}">${x?x>=1024?x/1024+' TB':x+' GB':'غير محددة'}</option>`).join('')}</select>
- <label for="im">آخر 4 أرقام من IMEI</label><input id="im" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" dir="ltr"><p class="mut">اتصل على <span dir="ltr">*#06#</span> يظهر الرقم. ناخذ آخر 4 فقط عشان المشتري يطابق الجهاز.</p><button class="w">التالي</button></form>`;
- $('#st').value=S.d.gb||'';$('#im').value=S.d.imei||'';
- $('#f').onsubmit=e=>{e.preventDefault();S.d={...S.d,model:$('#mo').value.trim(),gb:$('#st').value,imei:$('#im').value};save();list()};
-}
-const LB={pass:'سليم',fail:'فيه خلل',skip:'لم يُفحص'};
-const rows=(r,os,btn)=>codes(os).map(c=>{const x=r[c]||{},s=LB[x.s]?x.s:'skip';return`<div class="r"><div>${DEF[c][0]}<small>${s==='skip'?esc(x.v||''):(x.by==='auto'?'قاسه الجهاز':'إجابة صاحب الفحص')+(x.v?' · '+esc(x.v):'')}</small></div><span class="p ${s}">${LB[s]}</span>${btn?`<button class="sec" data-c="${c}" aria-label="فحص ${DEF[c][0]}">${x.s?'إعادة':'ابدأ'}</button>`:''}</div>`}).join('');
-function list(){
- const cs=codes(S.d.os),n=cs.filter(c=>S.r[c]).length,next=cs.find(c=>!S.r[c]);
- m.innerHTML=`<h1>${esc(S.d.model)}</h1><p>${n} من ${cs.length}</p><div class="bar"><i style="width:${n/cs.length*100}%"></i></div>
- ${next?`<button class="w" id="nx">${n?'التالي':'ابدأ'}: ${DEF[next][0]}</button>`:''}${n?`<button class="w ${next?'sec':''}" id="end">اعرض النتيجة</button>`:''}<div class="card">${rows(S.r,S.d.os,1)}</div>`;
- if(next)$('#nx').onclick=()=>step(next);if(n)$('#end').onclick=result;m.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>step(b.dataset.c));scrollTo(0,0);
-}
-function done(c,x){shut();S.r[c]=x;save();const cs=codes(S.d.os),nx=cs.find(k=>!S.r[k]);nx?step(nx):result()}
-function step(c){
- const cs=codes(S.d.os),t=RUN[c],g=GUIDE[c];scrollTo(0,0);
- m.innerHTML=`<p class="mut">${cs.indexOf(c)+1} من ${cs.length}</p><div class="bar"><i style="width:${(cs.indexOf(c)+1)/cs.length*100}%"></i></div><h1>${DEF[c][0]}</h1><div class="card"><p>${t?t.h:(S.d.os==='ios'?g.i:g.a||g.i)}</p>${t?.tip?`<p class="mut">${t.tip}</p>`:''}</div>
- ${t?'<button class="w" id="go">ابدأ الاختبار</button>':c==='battery'?'<form id="b"><label for="bp">صحة البطارية %</label><input id="bp" type="number" inputmode="numeric" min="1" max="100" required><button class="w">حفظ</button></form>':`<button class="w" data-s="pass">${g.y}</button><button class="w bad" data-s="fail">${g.n}</button>`}
- <button class="w sec" data-s="skip">تخطَّ</button><button class="w sec" id="bk">كل الاختبارات</button>`;
- m.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>done(c,user(b.dataset.s)));$('#bk').onclick=list;
- if($('#b'))$('#b').onsubmit=e=>{e.preventDefault();const v=+$('#bp').value;done(c,user(v>=80?'pass':'fail',v+'%'))};
- if(t)$('#go').onclick=async e=>{e.target.disabled=true;let x;try{x=await t.f()}catch(err){x={s:'skip',v:'المتصفح لا يدعم الاختبار'}}done(c,x)};
-}
-const card=(d,r)=>{const g=grade(r,d.os);return`<div class="card" style="text-align:center"><p><b>${esc(d.model)}</b>${d.gb?' · '+(+d.gb>=1024?+d.gb/1024+' TB':esc(d.gb)+' GB'):''}</p><p class="mut">ينتهي IMEI بـ <span class="code">${esc(d.imei)}</span></p>${g.full?`<div class="score">${g.score}<span style="font-size:22px"> من 100</span></div>`:''}<h2 style="margin:4px">${g.t}</h2><p class="mut">تم فحص ${g.cover}% من البنود حسب أهميتها</p></div>${g.crit.length?`<div class="note red"><b>انتبه:</b> ${g.crit.join('، ')}</div>`:''}`};
-const NOTE='<p class="mut">هذا فحص ذاتي يجريه صاحب الجهاز، وليس ضمانًا ولا فحص فني. البنود المكتوب عندها «إجابة صاحب الفحص» تأكد منها بنفسك قبل الدفع.</p>';
-async function rpc(f,b){const r=await fetch(`${API}/rest/v1/rpc/${f}`,{method:'POST',headers:{apikey:KEY,'content-type':'application/json'},body:JSON.stringify(b)});const j=await r.json().catch(()=>null);if(!r.ok)throw Error(j?.message||'');return j}
-function result(){scrollTo(0,0);m.innerHTML=`<h1>خلص الفحص</h1><p>النتيجة وصلت لكمبيوتر المحل. رجّع الجوال للموظف.</p><div class="card">${rows(S.r,'android')}</div><button class="w sec" id="bk">أعد اختبارًا</button>`;$('#bk').onclick=list}
-S.d.model='اختبار الجوال';
-m.innerHTML='<h1>نفحص جوالك</h1><p>اختبارات سريعة للشاشة والكاميرا والصوت. إذا طلب المتصفح الكاميرا أو المايك، اضغط سماح. الصور والصوت ما تُحفظ.</p><button class="w" id="go0">ابدأ</button>';
-$('#go0').onclick=()=>step(codes()[0]);
-</script>
-</body>
-</html>
+const $=s=>document.querySelector(s),m=$('#m'),full=$('#full'),R={},wait=t=>new Promise(r=>setTimeout(r,t));
+const PC=location.port==='8766',NAME={touch:'اللمس',colors:'الشاشة والألوان',rear:'الكاميرا الخلفية',front:'الكاميرا الأمامية',speaker:'السماعة',mic:'المايك',vibrate:'الاهتزاز',bio:'البصمة أو الوجه',buttons:'الأزرار',calls:'الشبكة والمكالمات',parts:'قطع مغيّرة',body:'كسر أو خدش قوي'};
+const send=()=>PC&&fetch('/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.fromEntries(Object.entries(R).map(([k,s])=>[k,{s}])))}).catch(()=>{});
+const ask=(t,p,b)=>new Promise(r=>{m.innerHTML=`<h1>${t}</h1><p>${p}</p>`;b.forEach(x=>{const e=document.createElement('button');e.textContent=x[0];e.className=x[2]||'';e.onclick=()=>r(x[1]);m.append(e)})});
+const note=(t,p='')=>{m.innerHTML=`<h1>${t}</h1><p>${p}</p>`};
+// the camera works when it delivers a picture with real detail, not a flat or black frame
+async function cam(mode){let st;try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:mode}}})}catch(e){return e.name==='NotAllowedError'?'skip':'fail'}
+ const v=document.createElement('video');v.playsInline=v.muted=true;v.srcObject=st;document.body.append(v);let best=0;
+ try{await v.play();const c=document.createElement('canvas');c.width=64;c.height=48;const x=c.getContext('2d',{willReadFrequently:true});
+  for(let i=0;i<12&&best<5;i++){await wait(200);x.drawImage(v,0,0,64,48);const d=x.getImageData(0,0,64,48).data;let s=0,q=0,n=0;for(let j=0;j<d.length;j+=4){const l=d[j]*.3+d[j+1]*.6+d[j+2]*.1;s+=l;q+=l*l;n++}best=Math.max(best,Math.sqrt(Math.max(0,q/n-(s/n)**2)))}}catch(e){}
+ st.getTracks().forEach(t=>t.stop());v.remove();return best>=5?'pass':'flat'}
+// the speaker plays a tone and the microphone must hear that exact tone
+async function loop(ac){let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch(e){return e.name==='NotAllowedError'?'skip':'flat'}
+ const an=ac.createAnalyser();an.fftSize=4096;an.smoothingTimeConstant=.3;ac.createMediaStreamSource(st).connect(an);const b=new Float32Array(an.frequencyBinCount),F=1800,k=Math.round(F*an.fftSize/ac.sampleRate);
+ const lvl=()=>{an.getFloatFrequencyData(b);return Math.max(...b.slice(k-2,k+3))};await wait(500);let q=-200;for(let i=0;i<5;i++){await wait(60);q=Math.max(q,lvl())}
+ const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=F;g.gain.value=.7;o.connect(g).connect(ac.destination);o.start();let p=-200;for(let i=0;i<16;i++){await wait(80);p=Math.max(p,lvl())}o.stop();st.getTracks().forEach(t=>t.stop());return p>-85&&p-q>15?'pass':'flat'}
+async function shake(){if(!navigator.vibrate)return null;let v=[];const h=e=>{const a=e.accelerationIncludingGravity;if(a?.x!=null)v.push(a.x+a.y+a.z)};addEventListener('devicemotion',h);const sd=a=>{const u=a.reduce((x,y)=>x+y,0)/a.length;return Math.sqrt(a.reduce((x,y)=>x+(y-u)**2,0)/a.length)};
+ await wait(600);const q=v.length>5?sd(v):null;v=[];navigator.vibrate(900);await wait(800);removeEventListener('devicemotion',h);return q!=null&&v.length>5&&sd(v)>q*1.8+.02?'pass':'skip'}
+function touch(){return new Promise(res=>{const c=6,r=11;full.style.cssText=`display:grid;grid-template:repeat(${r},1fr)/repeat(${c},1fr)`;full.innerHTML='<i></i>'.repeat(c*r);let last=Date.now();const no=$('#no');
+ const end=x=>{clearInterval(t);full.style.display=no.style.display='none';full.innerHTML='';full.ontouchstart=full.ontouchmove=null;res(x)};
+ full.ontouchstart=full.ontouchmove=e=>{e.preventDefault();last=Date.now();no.style.display='none';for(const p of e.touches){const el=document.elementFromPoint(p.clientX,p.clientY);if(el?.parentNode===full)el.classList.add('on')}if(full.querySelectorAll('.on').length===c*r)end('pass')};
+ no.onclick=()=>end('fail');const t=setInterval(()=>{if(Date.now()-last>4000)no.style.display='block'},400)})}
+async function run(){const ac=new(window.AudioContext||webkitAudioContext)();ac.resume();
+ note('الجوال يفحص نفسه…','لا تغطِ الكاميرا، وارفع الصوت.');
+ R.rear=await cam('environment');R.front=await cam('user');const s=await loop(ac);R.speaker=R.mic=s;const v=await shake();if(v)R.vibrate=v;ac.close();
+ // never call a part faulty from the automatic check alone
+ for(const k of['rear','front'])if(R[k]==='flat')R[k]=await ask(NAME[k]+' ما وضحت','ممكن كانت مغطاة أو الجوال على الطاولة. ارفع الجوال وجرّب.',[['أعد المحاولة','again'],['ما تشتغل','fail','s']]);
+ for(const[k,f]of[['rear','environment'],['front','user']])if(R[k]==='again'){note('لحظة…');R[k]=await cam(f);if(R[k]==='flat')R[k]='fail'}
+ if(s==='flat'){const a=await ask('سمعت صفيرًا قبل شوي؟','تأكد أن الصوت مرفوع والجوال مو صامت.',[['نعم، واضح','pass'],['لا أو مشوش','fail','s']]);R.speaker=a;R.mic='skip'}
+ send();await ask('مرر إصبعك على الشاشة كلها','لين تصير خضراء، وبعدها تظهر 4 ألوان. شف إذا فيها بقع أو خطوط.',[['ابدأ',1]]);R.touch=await touch();send();
+ for(const c of['#fff','#f00','#00f','#000']){full.style.cssText='display:block;background:'+c;await wait(1300)}full.style.display='none';last()}
+function last(){const keys=['colors','bio','buttons','calls','parts','body'],L={colors:'الشاشة فيها بقع أو خطوط',bio:'البصمة أو الوجه ما يشتغل',buttons:'فيه زر خربان',calls:'الشبكة أو المكالمات فيها مشكلة',parts:'فيه قطعة مغيّرة',body:'فيه كسر أو خدش قوي'};
+ m.innerHTML=`<h1>فيه شيء من هذي؟</h1><p>اضغط على اللي فيه مشكلة فقط.</p><div class="g">${keys.map(k=>`<button data-k="${k}" aria-pressed="false">${L[k]}</button>`).join('')}</div><button id="ok">كلها سليمة</button>`;
+ const bs=m.querySelectorAll('[data-k]');bs.forEach(b=>b.onclick=()=>{b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');$('#ok').textContent=[...bs].some(x=>x.getAttribute('aria-pressed')==='true')?'الباقي سليم':'كلها سليمة'});
+ $('#ok').onclick=()=>{bs.forEach(b=>R[b.dataset.k]=b.getAttribute('aria-pressed')==='true'?'fail':'pass');send();const bad=Object.keys(R).filter(k=>R[k]==='fail'),sk=Object.keys(R).filter(k=>R[k]==='skip');
+  m.innerHTML=`<h1>${bad.length?'خلص الفحص: فيه ملاحظات':'خلص الفحص: سليم'}</h1><p>${PC?'النتيجة وصلت للكمبيوتر.':'اعرض هذه الشاشة للموظف يسجلها في الكمبيوتر.'}</p>${bad.length?`<b>فيه خلل:</b><ul>${bad.map(k=>`<li>${NAME[k]}</li>`).join('')}</ul>`:''}${sk.length?`<b>ما انفحص:</b><ul>${sk.map(k=>`<li>${NAME[k]}</li>`).join('')}</ul>`:''}`}}
+m.innerHTML='<h1>فحص سريع، أقل من دقيقة</h1><p>الجوال يفحص الكاميرات والصوت لوحده، ثم تمرر إصبعك على الشاشة. الصور والصوت ما تُحفظ.</p><button id="go">ابدأ الفحص</button>';
+$('#go').onclick=run;
+</script></body></html>

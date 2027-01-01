@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>تيستيرا | الفحص السريع</title>
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none}body{margin:0;background:#07231d;color:#f2fbf6;font:500 18px/1.6 system-ui,Tahoma,sans-serif;min-height:100dvh}
+main{max-width:520px;margin:auto;padding:26px 20px calc(26px + env(safe-area-inset-bottom));min-height:100dvh;display:flex;flex-direction:column;justify-content:center}
+h1{font-size:30px;line-height:1.35;margin:0 0 8px}p{margin:0 0 18px;color:#b9d9cc}
+button{font:inherit;font-weight:700;border:0;border-radius:14px;padding:16px;min-height:58px;width:100%;background:#3ee6a0;color:#07231d;margin-top:12px}button.s{background:#15453a;color:#f2fbf6}button:focus-visible{outline:3px solid #ffb84d}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g button{margin:0;background:#15453a;color:#f2fbf6;font-size:16px;padding:10px}.g button[aria-pressed=true]{background:#ff6b5e;color:#2b0500}
+li{margin:6px 0}#full{position:fixed;inset:0;z-index:5;display:none;touch-action:none;background:#0e1a2b}
+#full i{border:1px solid #ffffff30}#full i.on{background:#00a86b}#no{position:fixed;inset:auto 20px calc(20px + env(safe-area-inset-bottom));z-index:6;width:auto;display:none}
+video{position:fixed;width:2px;height:2px;opacity:.01;pointer-events:none}
+</style></head><body><main id="m"></main><div id="full"></div><button id="no">فيه مكان ما يستجيب</button>
+<script>
+const $=s=>document.querySelector(s),m=$('#m'),full=$('#full'),R={},wait=t=>new Promise(r=>setTimeout(r,t));
+const PC=location.port==='8766',NAME={touch:'اللمس',colors:'الشاشة والألوان',rear:'الكاميرا الخلفية',front:'الكاميرا الأمامية',speaker:'السماعة',mic:'المايك',vibrate:'الاهتزاز',bio:'البصمة أو الوجه',buttons:'الأزرار',calls:'الشبكة والمكالمات',parts:'قطع مغيّرة',body:'كسر أو خدش قوي'};
+const send=()=>PC&&fetch('/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.fromEntries(Object.entries(R).map(([k,s])=>[k,{s}])))}).catch(()=>{});
+const ask=(t,p,b)=>new Promise(r=>{m.innerHTML=`<h1>${t}</h1><p>${p}</p>`;b.forEach(x=>{const e=document.createElement('button');e.textContent=x[0];e.className=x[2]||'';e.onclick=()=>r(x[1]);m.append(e)})});
+const note=(t,p='')=>{m.innerHTML=`<h1>${t}</h1><p>${p}</p>`};
+// the camera works when it delivers a picture with real detail, not a flat or black frame
+async function cam(mode){let st;try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:mode}}})}catch(e){return e.name==='NotAllowedError'?'skip':'fail'}
+ const v=document.createElement('video');v.playsInline=v.muted=true;v.srcObject=st;document.body.append(v);let best=0;
+ try{await v.play();const c=document.createElement('canvas');c.width=64;c.height=48;const x=c.getContext('2d',{willReadFrequently:true});
+  for(let i=0;i<12&&best<5;i++){await wait(200);x.drawImage(v,0,0,64,48);const d=x.getImageData(0,0,64,48).data;let s=0,q=0,n=0;for(let j=0;j<d.length;j+=4){const l=d[j]*.3+d[j+1]*.6+d[j+2]*.1;s+=l;q+=l*l;n++}best=Math.max(best,Math.sqrt(Math.max(0,q/n-(s/n)**2)))}}catch(e){}
+ st.getTracks().forEach(t=>t.stop());v.remove();return best>=5?'pass':'flat'}
+// the speaker plays a tone and the microphone must hear that exact tone
+async function loop(ac){let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch(e){return e.name==='NotAllowedError'?'skip':'flat'}
+ const an=ac.createAnalyser();an.fftSize=4096;an.smoothingTimeConstant=.3;ac.createMediaStreamSource(st).connect(an);const b=new Float32Array(an.frequencyBinCount),F=1800,k=Math.round(F*an.fftSize/ac.sampleRate);
+ const lvl=()=>{an.getFloatFrequencyData(b);return Math.max(...b.slice(k-2,k+3))};await wait(500);let q=-200;for(let i=0;i<5;i++){await wait(60);q=Math.max(q,lvl())}
+ const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=F;g.gain.value=.7;o.connect(g).connect(ac.destination);o.start();let p=-200;for(let i=0;i<16;i++){await wait(80);p=Math.max(p,lvl())}o.stop();st.getTracks().forEach(t=>t.stop());return p>-85&&p-q>15?'pass':'flat'}
+async function shake(){if(!navigator.vibrate)return null;let v=[];const h=e=>{const a=e.accelerationIncludingGravity;if(a?.x!=null)v.push(a.x+a.y+a.z)};addEventListener('devicemotion',h);const sd=a=>{const u=a.reduce((x,y)=>x+y,0)/a.length;return Math.sqrt(a.reduce((x,y)=>x+(y-u)**2,0)/a.length)};
+ await wait(600);const q=v.length>5?sd(v):null;v=[];navigator.vibrate(900);await wait(800);removeEventListener('devicemotion',h);return q!=null&&v.length>5&&sd(v)>q*1.8+.02?'pass':'skip'}
+function touch(){return new Promise(res=>{const c=6,r=11;full.style.cssText=`display:grid;grid-template:repeat(${r},1fr)/repeat(${c},1fr)`;full.innerHTML='<i></i>'.repeat(c*r);let last=Date.now();const no=$('#no');
+ const end=x=>{clearInterval(t);full.style.display=no.style.display='none';full.innerHTML='';full.ontouchstart=full.ontouchmove=null;res(x)};
+ full.ontouchstart=full.ontouchmove=e=>{e.preventDefault();last=Date.now();no.style.display='none';for(const p of e.touches){const el=document.elementFromPoint(p.clientX,p.clientY);if(el?.parentNode===full)el.classList.add('on')}if(full.querySelectorAll('.on').length===c*r)end('pass')};
+ no.onclick=()=>end('fail');const t=setInterval(()=>{if(Date.now()-last>4000)no.style.display='block'},400)})}
+async function run(){const ac=new(window.AudioContext||webkitAudioContext)();ac.resume();
+ note('الجوال يفحص نفسه…','لا تغطِ الكاميرا، وارفع الصوت.');
+ R.rear=await cam('environment');R.front=await cam('user');const s=await loop(ac);R.speaker=R.mic=s;const v=await shake();if(v)R.vibrate=v;ac.close();
+ // never call a part faulty from the automatic check alone
+ for(const k of['rear','front'])if(R[k]==='flat')R[k]=await ask(NAME[k]+' ما وضحت','ممكن كانت مغطاة أو الجوال على الطاولة. ارفع الجوال وجرّب.',[['أعد المحاولة','again'],['ما تشتغل','fail','s']]);
+ for(const[k,f]of[['rear','environment'],['front','user']])if(R[k]==='again'){note('لحظة…');R[k]=await cam(f);if(R[k]==='flat')R[k]='fail'}
+ if(s==='flat'){const a=await ask('سمعت صفيرًا قبل شوي؟','تأكد أن الصوت مرفوع والجوال مو صامت.',[['نعم، واضح','pass'],['لا أو مشوش','fail','s']]);R.speaker=a;R.mic='skip'}
+ send();await ask('مرر إصبعك على الشاشة كلها','لين تصير خضراء، وبعدها تظهر 4 ألوان. شف إذا فيها بقع أو خطوط.',[['ابدأ',1]]);R.touch=await touch();send();
+ for(const c of['#fff','#f00','#00f','#000']){full.style.cssText='display:block;background:'+c;await wait(1300)}full.style.display='none';last()}
+function last(){const keys=['colors','bio','buttons','calls','parts','body'],L={colors:'الشاشة فيها بقع أو خطوط',bio:'البصمة أو الوجه ما يشتغل',buttons:'فيه زر خربان',calls:'الشبكة أو المكالمات فيها مشكلة',parts:'فيه قطعة مغيّرة',body:'فيه كسر أو خدش قوي'};
+ m.innerHTML=`<h1>فيه شيء من هذي؟</h1><p>اضغط على اللي فيه مشكلة فقط.</p><div class="g">${keys.map(k=>`<button data-k="${k}" aria-pressed="false">${L[k]}</button>`).join('')}</div><button id="ok">كلها سليمة</button>`;
+ const bs=m.querySelectorAll('[data-k]');bs.forEach(b=>b.onclick=()=>{b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');$('#ok').textContent=[...bs].some(x=>x.getAttribute('aria-pressed')==='true')?'الباقي سليم':'كلها سليمة'});
+ $('#ok').onclick=()=>{bs.forEach(b=>R[b.dataset.k]=b.getAttribute('aria-pressed')==='true'?'fail':'pass');send();const bad=Object.keys(R).filter(k=>R[k]==='fail'),sk=Object.keys(R).filter(k=>R[k]==='skip');
+  m.innerHTML=`<h1>${bad.length?'خلص الفحص: فيه ملاحظات':'خلص الفحص: سليم'}</h1><p>${PC?'النتيجة وصلت للكمبيوتر.':'اعرض هذه الشاشة للموظف يسجلها في الكمبيوتر.'}</p>${bad.length?`<b>فيه خلل:</b><ul>${bad.map(k=>`<li>${NAME[k]}</li>`).join('')}</ul>`:''}${sk.length?`<b>ما انفحص:</b><ul>${sk.map(k=>`<li>${NAME[k]}</li>`).join('')}</ul>`:''}`}}
+m.innerHTML='<h1>فحص سريع، أقل من دقيقة</h1><p>الجوال يفحص الكاميرات والصوت لوحده، ثم تمرر إصبعك على الشاشة. الصور والصوت ما تُحفظ.</p><button id="go">ابدأ الفحص</button>';
+$('#go').onclick=run;
+</script></body></html>

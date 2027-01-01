@@ -23,6 +23,7 @@ HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(os.getenv("LOCALAPPDATA") or os.path.expanduser("~"), "Testera")
 ARCHIVE = os.path.join(os.path.expanduser("~"), "Documents", "Testera")  # the shop keeps a copy of each certificate
 ADB_URL = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
+QUICK_URL = "https://sdyqthabtalhwry99-bit.github.io/testera-check/quick.html"
 RELEASE_API = "https://api.github.com/repos/sdyqthabtalhwry99-bit/testera-check/releases/tags/shop"
 RELEASE_EXE = "https://github.com/sdyqthabtalhwry99-bit/testera-check/releases/download/shop/Testera.exe"
 NOWIN = {"creationflags": 0x08000000} if os.name == "nt" else {}
@@ -614,6 +615,11 @@ class Page(BaseHTTPRequestHandler):
         if self.path == "/":
             with open(os.path.join(HERE, "shop.html"), "rb") as f:
                 return self.reply(f.read(), "text/html; charset=utf-8")
+        if self.path == "/qr.svg":
+            import segno
+            buf = io.BytesIO()
+            segno.make(QUICK_URL, error="m").save(buf, kind="svg", scale=6, border=2, dark="#07231d", light="#ffffff")
+            return self.reply(buf.getvalue(), "image/svg+xml")
         if re.fullmatch(r"/[a-z0-9-]+\.woff2", self.path) and os.path.exists(os.path.join(HERE, self.path[1:])):
             with open(os.path.join(HERE, self.path[1:]), "rb") as f:
                 return self.reply(f.read(), "font/woff2")
@@ -692,6 +698,7 @@ def selftest():
     if os.name == "nt":
         assert "Android Debug Bridge" in adb("version")
     assert sizes_to_gb("107 GB free of 110 GB") == 128 and sizes_to_gb("") is None
+    assert b"<svg" in urllib.request.urlopen(f"http://127.0.0.1:{PORT}/qr.svg").read()
     print("mtp:", mtp_gb("none"))
     print("SELFTEST OK adb=", adb_path(), "apple=", STATE["apple"])
 
