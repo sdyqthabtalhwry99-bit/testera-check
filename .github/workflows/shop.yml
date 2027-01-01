@@ -1,0 +1,19 @@
+name: Build shop station
+on:
+  push:
+    paths: ["shop/**", ".github/workflows/shop.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults: {run: {working-directory: shop}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -r requirements.txt pyinstaller
+      - run: pyinstaller --onefile --name Testera --collect-all pymobiledevice3 --copy-metadata pymobiledevice3 --add-data "shop.html;." --add-data "*.woff2;." testera_shop.py
+      - run: ./dist/Testera.exe --selftest
+      - run: gh release delete shop --yes --cleanup-tag; gh release create shop dist/Testera.exe --title "Testera shop station" --notes "Windows program for the shop computer" --prerelease; exit $LASTEXITCODE
+        env: {GH_TOKEN: "${{ github.token }}"}

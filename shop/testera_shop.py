@@ -1,0 +1,346 @@
+"""TESTERA shop station: plug a phone in by USB, the customer accepts on the phone, the device data is read.
+Runs on the shop's Windows PC only. Nothing is uploaded; the page is served to this computer alone."""
+import asyncio
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+import webbrowser
+import zipfile
+from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PORT = 8765
+HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(os.getenv("LOCALAPPDATA") or os.path.expanduser("~"), "Testera")
+ADB_URL = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
+NOWIN = {"creationflags": 0x08000000} if os.name == "nt" else {}
+
+STATE = {"status": "waiting", "device": None, "apple": True, "adb": False, "note": ""}
+LOCK = threading.Lock()
+SEEN = {}  # one key per platform: the phone already read on this connection
+
+
+def put(**kw):
+    with LOCK:
+        STATE.update(kw)
+
+
+def size_gb(total_bytes, floor=16):
+    for s in (16, 32, 64, 128, 256, 512, 1024, 2048):
+        if s >= floor and total_bytes / 1e9 <= s * 1.05:
+            return s
+    return None
+
+
+# ------------------------------------------------------------------ iPhone
+def iphone_name(product):
+    try:
+        from pymobiledevice3.irecv_devices import IRECV_DEVICES
+        for d in IRECV_DEVICES:
+            if d.product_type == product:
+                return re.sub(r"\s*\((?:US|Global|GSM|CDMA|China|Global/.*?)\)$", "", d.display_name)
+    except Exception:
+        pass
+    return product
+
+
+def iphone_battery(raw):
+    """Estimate from the battery controller. iOS Settings shows its own smoothed number, which can differ."""
+    bd = raw.get("BatteryData") or {}
+    design = raw.get("DesignCapacity") or bd.get("DesignCapacity")
+    full = raw.get("NominalChargeCapacity") or raw.get("AppleRawMaxCapacity") or bd.get("NominalChargeCapacity")
+    health = None
+    if design and full and design > 500 and full > 500:
+        health = min(100, round(full / design * 100))
+    return health, raw.get("CycleCount") or bd.get("CycleCount")
+
+
+async def read_iphone(serial):
+    from pymobiledevice3.lockdown import create_using_usbmux
+    from pymobiledevice3.services.diagnostics import DiagnosticsService
+
+    ld = await create_using_usbmux(serial=serial, pair_timeout=90)
+    try:
+        put(status="reading")
+        v = await ld.get_value()
+
+        async def val(domain, key):
+            try:
+                return await ld.get_value(domain=domain, key=key)
+            except Exception:
+                return None
+
+        health = cycles = panics = None
+        try:
+            async with DiagnosticsService(ld) as diag:
+                health, cycles = iphone_battery(await diag.get_battery() or {})
+        except Exception:
+            pass
+        try:
+            from pymobiledevice3.services.crash_reports import CrashReportsManager
+            async with CrashReportsManager(ld) as crm:
+                since, n = datetime.now() - timedelta(days=30), 0
+                for p in await crm.ls("/", depth=2):
+                    m = re.search(r"panic-(?:full|base)-(\d{4}-\d{2}-\d{2})", str(p))
+                    n += bool(m and datetime.strptime(m.group(1), "%Y-%m-%d") >= since)
+                panics = n
+        except Exception:
+            pass
+        total = await val("com.apple.disk_usage", "TotalDiskCapacity")
+        findmy = await val("com.apple.fmip", "IsAssociated")
+        return {
+            "os": "ios", "system": "iOS " + str(v.get("ProductVersion", "")), "brand": "Apple",
+            "model": iphone_name(v.get("ProductType")), "code": (v.get("ModelNumber") or "") + (v.get("RegionInfo") or ""),
+            "gb": size_gb(total, 64) if isinstance(total, int) and total else None, "ram": None,
+            "imei": v.get("InternationalMobileEquipmentIdentity"), "imei2": v.get("InternationalMobileEquipmentIdentity2"),
+            "serial": v.get("SerialNumber"), "battery": health, "cycles": cycles, "panics": panics,
+            "locked": findmy if isinstance(findmy, bool) else None, "tampered": None, "sensors": None,
+        }
+    finally:
+        await ld.close()
+
+
+async def poll_iphone():
+    from pymobiledevice3.exceptions import (ConnectionFailedToUsbmuxdError, PasswordRequiredError,
+                                            UserDeniedPairingError)
+    from pymobiledevice3.usbmux import list_devices
+    try:
+        devs = [d for d in await list_devices() if d.is_usb]
+        put(apple=True)
+    except (ConnectionFailedToUsbmuxdError, OSError):
+        put(apple=False)
+        return False
+    if not devs:
+        SEEN.pop("ios", None)
+        return False
+    serial = devs[0].serial
+    if SEEN.get("ios") == serial:
+        return True
+    put(status="trust", device=None, note="ios")
+    try:
+        dev = await read_iphone(serial)
+    except PasswordRequiredError:
+        put(status="trust", note="ios-locked")
+        return True
+    except UserDeniedPairingError:
+        SEEN["ios"] = serial
+        put(status="denied", note="ios")
+        return True
+    except Exception as e:
+        # unplugged or still waiting for the customer: try again on the next round
+        put(status="trust", note="ios", error=type(e).__name__)
+        return True
+    SEEN["ios"] = serial
+    put(status="done", device=dev, note="")
+    return True
+
+
+# ------------------------------------------------------------------ Android
+def adb_path():
+    own = os.path.join(DATA, "platform-tools", "adb.exe")
+    return own if os.path.exists(own) else shutil.which("adb")
+
+
+def fetch_adb():
+    """Google's own USB tool, downloaded once from Google to this computer."""
+    if os.name != "nt" or adb_path():
+        return
+    try:
+        raw = urllib.request.urlopen(ADB_URL, timeout=120).read()
+        out = os.path.join(DATA, "platform-tools")
+        os.makedirs(out, exist_ok=True)
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            names = [n for n in z.namelist() if n.endswith(".dll") or n.endswith("/adb.exe")]
+            for n in sorted(names, key=lambda n: n.endswith("adb.exe")):  # adb.exe last: its presence means complete
+                with open(os.path.join(out, os.path.basename(n)), "wb") as f:
+                    f.write(z.read(n))
+    except Exception:
+        pass
+
+
+def adb(*args, timeout=12):
+    r = subprocess.run([adb_path(), *args], capture_output=True, timeout=timeout, **NOWIN)
+    return r.stdout.decode("utf-8", "replace")
+
+
+def android_battery(dump, files=""):
+    def num(name, text=dump):
+        m = re.search(name + r"\s*[:=]\s*(-?\d+(?:\.\d+)?)", text, re.I)
+        return float(m.group(1)) if m else None
+    health = num("mSavedBatteryAsoc")
+    if health is None or not 1 <= health <= 100:
+        full = num("Maximum capacity") or num("full")
+        design = num("Design capacity") or num("design")
+        f2, d2 = num("full", files), num("design", files)
+        if f2 and d2:
+            full, design = f2, d2
+        elif not (num("Maximum capacity") and num("Design capacity")):
+            full = design = None
+        health = min(100, full / design * 100) if full and design and full != design and full / design > .2 else None
+    use = num("mSavedBatteryUsage")
+    cycles = use / 100 if use and use > 0 else (num("cycle", files) or num("Cycle count") or None)
+    if cycles is not None and cycles <= 0:
+        cycles = None
+    return (round(health) if health else None), (round(cycles) if cycles else None)
+
+
+def read_android(serial):
+    def sh(cmd):
+        try:
+            return adb("-s", serial, "shell", cmd)
+        except subprocess.TimeoutExpired:
+            return ""
+    props = dict(re.findall(r"\[(.+?)\]: \[(.*?)\]", sh("getprop")))
+    g = lambda *k: next((props[x] for x in k if props.get(x)), None)
+    files = sh("for f in full:charge_full design:charge_full_design cycle:cycle_count; do "
+               "echo ${f%%:*}=$(cat /sys/class/power_supply/battery/${f#*:} 2>/dev/null); done")
+    health, cycles = android_battery(sh("dumpsys battery"), files)
+    df = re.search(r"\s(\d+)\s+\d+\s+\d+\s+\d+%", sh("df -k /data"))
+    data = int(df.group(1)) * 1024 if df else 0
+    mem = re.search(r"MemTotal:\s+(\d+)", sh("cat /proc/meminfo"))
+    acc = re.search(r"Accounts:\s*(\d+)", sh("dumpsys account"))  # only the number, never the names
+    boot, flash, knox = g("ro.boot.verifiedbootstate"), g("ro.boot.flash.locked"), g("ro.boot.warranty_bit", "ro.warranty_bit")
+    tampered = None
+    if boot or flash or knox:
+        tampered = boot in ("orange", "yellow", "red") or flash == "0" or knox == "1"
+    sens = sh("dumpsys sensorservice").lower()
+    ram = None
+    if mem:
+        gb = int(mem.group(1)) / 1048576
+        ram = next((s for s in (1, 2, 3, 4, 6, 8, 12, 16, 24) if gb <= s), None)
+    brand = g("ro.product.brand", "ro.product.manufacturer") or ""
+    code = g("ro.product.model") or ""
+    name = g("ro.product.marketname", "ro.product.vendor.marketname", "ro.config.marketing_name", "ro.vendor.oplus.market.name")
+    return {
+        "os": "android", "system": "Android " + (g("ro.build.version.release") or ""), "brand": brand.capitalize(),
+        "model": name or f"{brand.capitalize()} {code}".strip(), "code": code,
+        "gb": size_gb(data * 1.02) if data else None, "ram": ram, "imei": None, "imei2": None,
+        "serial": g("ro.serialno", "ro.boot.serialno"), "battery": health, "cycles": cycles, "panics": None,
+        "locked": int(acc.group(1)) > 0 if acc else None, "tampered": tampered,
+        "sensors": [n for n, k in (("التسارع", "accelerometer"), ("الدوران", "gyroscope"), ("القرب", "proximity"), ("الإضاءة", "light"))
+                    if k not in sens] if sens else None,
+    }
+
+
+def poll_android():
+    path = adb_path()
+    put(adb=bool(path))
+    if not path:
+        return False
+    rows = [l.split() for l in adb("devices").splitlines()[1:] if len(l.split()) >= 2]
+    rows = [r for r in rows if not r[0].startswith("emulator-")]
+    if not rows:
+        SEEN.pop("android", None)
+        return False
+    serial, st = rows[0][0], rows[0][1]
+    if st != "device":
+        SEEN.pop("android", None)
+        put(status="trust", device=None, note="android")
+        return True
+    if SEEN.get("android") == serial:
+        return True
+    put(status="reading", device=None, note="android")
+    dev = read_android(serial)
+    SEEN["android"] = serial
+    put(status="done", device=dev, note="")
+    return True
+
+
+def worker():
+    fetch_adb()
+    while True:
+        busy = False
+        for name in ("ios", "android"):
+            try:
+                found = asyncio.run(poll_iphone()) if name == "ios" else poll_android()
+            except Exception as e:
+                found = False
+                put(error=f"{name}: {type(e).__name__}")
+            busy = busy or found
+        if not busy and STATE["status"] in ("trust", "reading", "denied"):
+            put(status="waiting", device=None, note="")
+        time.sleep(1.5)  # a finished reading stays on screen after unplugging
+
+
+# ------------------------------------------------------------------ local page
+class Page(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def reply(self, body, kind, code=200):
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def local(self):  # refuse other sites that try to reach this page through DNS tricks
+        return self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
+
+    def do_GET(self):
+        if not self.local():
+            return self.reply(b"", "text/plain", 403)
+        if self.path == "/state":
+            with LOCK:
+                return self.reply(json.dumps(STATE, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        if self.path == "/":
+            with open(os.path.join(HERE, "shop.html"), "rb") as f:
+                return self.reply(f.read(), "text/html; charset=utf-8")
+        if re.fullmatch(r"/[a-z0-9-]+\.woff2", self.path) and os.path.exists(os.path.join(HERE, self.path[1:])):
+            with open(os.path.join(HERE, self.path[1:]), "rb") as f:
+                return self.reply(f.read(), "font/woff2")
+        self.reply(b"", "text/plain", 404)
+
+    def do_POST(self):
+        if not self.local() or self.headers.get("Origin") not in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
+            return self.reply(b"", "text/plain", 403)
+        if self.path == "/again":
+            SEEN.clear()
+            put(status="waiting", device=None, note="")
+            return self.reply(b"{}", "application/json")
+        self.reply(b"", "text/plain", 404)
+
+
+def selftest():
+    import pymobiledevice3.lockdown  # noqa: F401
+    import pymobiledevice3.services.crash_reports  # noqa: F401
+    import pymobiledevice3.services.diagnostics  # noqa: F401
+    asyncio.run(poll_iphone())
+    fetch_adb()
+    assert iphone_name("iPhone16,1") == "iPhone 15 Pro", iphone_name("iPhone16,1")
+    srv = ThreadingHTTPServer(("127.0.0.1", PORT), Page)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    html = urllib.request.urlopen(f"http://127.0.0.1:{PORT}/").read().decode()
+    assert "TESTERA" in html and urllib.request.urlopen(f"http://127.0.0.1:{PORT}/k.woff2").status == 200
+    if os.name == "nt":
+        assert "Android Debug Bridge" in adb("version")
+    print("SELFTEST OK adb=", adb_path(), "apple=", STATE["apple"])
+
+
+def main():
+    if "--selftest" in sys.argv:
+        return selftest()
+    url = f"http://127.0.0.1:{PORT}/"
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", PORT), Page)
+    except OSError:  # already running: just show the page
+        webbrowser.open(url)
+        return
+    threading.Thread(target=worker, daemon=True).start()
+    print("TESTERA is running. Keep this window open.\n" + url)
+    webbrowser.open(url)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer.allow_reuse_address = os.name != "nt"
+    main()
