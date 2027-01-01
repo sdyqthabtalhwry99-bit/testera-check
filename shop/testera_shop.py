@@ -282,6 +282,8 @@ def read_android(serial):
     sticky = sh("dumpsys activity broadcasts | grep -o -i 'CYCLE_COUNT=[0-9]*' | head -1")
     stats = sh("dumpsys batterystats | grep -i 'battery capacity' | head -5")
     health, cycles, src = deep_battery(hal, sticky, stats, health, cycles)
+    # a nearly perfect learned capacity after hundreds of cycles usually means the gauge just echoes the design value
+    unsure = bool(src == "learned" and health and health >= 97 and (cycles or 0) >= 300)
     imei = [parse_imei(sh("service call iphonesubinfo 1 s16 com.android.shell")),
             parse_imei(sh("cmd phone get-imei 2>&1")), parse_imei(sh("service call iphonesubinfo 1"))]
     imei = next((n for n in imei if n), None)
@@ -309,7 +311,7 @@ def read_android(serial):
         "model": name or f"{brand.capitalize()} {code}".strip(), "code": code,
         "gb": size_gb(data * 1.02) if data else None, "ram": ram, "imei": imei, "imei2": None,
         "serial": g("ro.serialno", "ro.boot.serialno"), "battery": health, "cycles": cycles, "panics": None, "color": color, "color_key": color_key,
-        "locked": int(acc.group(1)) > 0 if acc else None, "tampered": tampered, "diag": diag,
+        "locked": int(acc.group(1)) > 0 if acc else None, "tampered": tampered, "battery_unsure": unsure, "diag": diag,
         "sensors": [n for n, k in (("التسارع", "accelerometer"), ("الدوران", "gyroscope"), ("القرب", "proximity"), ("الإضاءة", "light"))
                     if k not in sens] if sens else None,
     }
